@@ -1,5 +1,6 @@
 package com.example.translations.desktop;
 
+import com.example.translations.api.admin.dto.RestoreMode;
 import com.example.translations.api.admin.service.AdminService;
 import com.example.translations.api.admin.service.BackupScheduleService;
 import com.example.translations.api.admin.service.ReplicaService;
@@ -39,7 +40,7 @@ final class AdminPanel extends JPanel {
         logs.add(audit, BorderLayout.CENTER);
 
         tools.addTab("Журнал изменений", logs);
-        tools.addTab("Резервные копии", actions("Восстановленные данные сохраняются отдельно от рабочих.",
+        tools.addTab("Резервные копии", actions("Копию можно открыть отдельно или использовать вместо рабочей базы.",
                 button("Создать копию", this::backup), button("Восстановить из копии", this::restore)));
         replicas = new ReplicaPanel(window, service, replicaService);
         tools.addTab("Обмен данными", replicas);
@@ -82,34 +83,58 @@ final class AdminPanel extends JPanel {
         Path path = picker.getSelectedFile().toPath();
         JTextField owner = new JTextField("postgres", 18);
         JPasswordField password = new JPasswordField(18);
+        JComboBox<RestoreMode> modes = new JComboBox<>(RestoreMode.values());
         JPanel form = Dialogs.form();
-        Dialogs.field(form, 0, "Имя учётной записи для восстановления", owner);
-        Dialogs.field(form, 1, "Пароль", password);
-        if (JOptionPane.showConfirmDialog(window, form, "Восстановление в отдельную базу",
+        Dialogs.field(form, 0, "Режим восстановления", modes);
+        Dialogs.field(form, 1, "Имя учётной записи для восстановления", owner);
+        Dialogs.field(form, 2, "Пароль", password);
+        if (JOptionPane.showConfirmDialog(window, form, "Восстановление из копии",
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+            RestoreMode mode = (RestoreMode) modes.getSelectedItem();
+            if (mode == RestoreMode.REPLACE_CURRENT && !confirmReplacement()) {
+                password.setText("");
+                return;
+            }
             String username = owner.getText().strip();
             char[] secret = password.getPassword();
             password.setText("");
             window.run("Восстановление копии…",
                     "Не удалось восстановить данные. Попробуйте другую копию или обратитесь к администратору.", () -> {
                 try {
-                    return service.restore(path, username, secret);
+                    return service.restore(path, username, secret, mode);
                 } finally {
                     Arrays.fill(secret, '\0');
                 }
-            }, this::showRestored);
+            }, database -> showRestored(mode, database));
         }
+        password.setText("");
     }
 
-    private void showRestored(String database) {
+    private boolean confirmReplacement() {
+        String message = """
+                Рабочие данные вернутся к состоянию на момент создания копии.
+                Более поздние изменения останутся в прежней базе.
+                Перед заменой закройте другие подключения и отключите обмен данными.
+                """;
+        return JOptionPane.showOptionDialog(window, message, "Заменить рабочую базу?",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null,
+                new String[]{"Заменить", "Отмена"}, "Отмена") == 0;
+    }
+
+    private void showRestored(RestoreMode mode, String database) {
+        boolean replaced = mode == RestoreMode.REPLACE_CURRENT;
+        String message = replaced
+                ? "Приложение теперь работает с восстановленными данными. Прежняя база сохранена отдельно."
+                : "Данные из копии восстановлены отдельно от рабочих.";
+        String copyLabel = replaced ? "Скопировать имя прежней базы" : "Скопировать имя восстановленной базы";
         int choice = JOptionPane.showOptionDialog(window,
-                "Данные из копии восстановлены отдельно от рабочих.", "Восстановление завершено",
+                message, "Восстановление завершено",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null,
-                new String[]{"Закрыть", "Скопировать имя восстановленной базы"}, "Закрыть");
+                new String[]{"Закрыть", copyLabel}, "Закрыть");
         if (choice == 1) {
             Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
                     new java.awt.datatransfer.StringSelection(database), null);
-            window.notice("Имя восстановленной базы скопировано.");
+            window.notice(replaced ? "Имя прежней базы скопировано." : "Имя восстановленной базы скопировано.");
         }
     }
 
