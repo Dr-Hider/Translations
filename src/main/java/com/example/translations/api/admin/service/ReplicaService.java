@@ -97,7 +97,8 @@ public class ReplicaService {
         requirePassword(sourcePassword);
         try (Connection remote = connect(target, targetPassword)) {
             String sourceIdentity = jdbc.queryForObject("SELECT system_identifier::text FROM pg_control_system()", String.class);
-            verifySource(source, sourcePassword, sourceIdentity);
+            Replica localSource = settings("Источник", sourceAddress(), session.database(), SOURCE_USER);
+            verifySource(localSource, sourcePassword, sourceIdentity);
             if (sourceIdentity.equals(serverIdentity(remote))) {
                 throw new UserMessageException("Для реплики нужен отдельный экземпляр PostgreSQL.");
             }
@@ -109,7 +110,12 @@ public class ReplicaService {
                 try (var statement = remote.createStatement()) {
                     statement.execute("CREATE SUBSCRIPTION " + identifier(remote, target.subscription())
                             + " CONNECTION " + connectionLiteral(remote, source, sourcePassword)
-                            + " PUBLICATION " + PUBLICATION + " WITH (copy_data = true)");
+                            + " PUBLICATION " + PUBLICATION + " WITH (copy_data = true, enabled = false)");
+                    if (!hasSourceSlot(target.subscription())) {
+                        statement.execute("DROP SUBSCRIPTION " + identifier(remote, target.subscription()));
+                        throw new UserMessageException("Адрес основной базы ведёт к другому серверу. Проверьте адрес.");
+                    }
+                    statement.execute("ALTER SUBSCRIPTION " + identifier(remote, target.subscription()) + " ENABLE");
                 }
             } catch (RuntimeException | SQLException exception) {
                 if (subscriptionAbsent(remote, target, targetPassword)) {
@@ -121,6 +127,13 @@ public class ReplicaService {
             throw failure("Не удалось подключить реплику. Проверьте доступность серверов, пароли и права для настройки.",
                     exception);
         }
+    }
+
+    private boolean hasSourceSlot(String name) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM pg_catalog.pg_replication_slots
+                    WHERE slot_name = ? AND database = current_database() AND plugin = 'pgoutput')
+                """, Boolean.class, name));
     }
 
     public void update(Replica current, Replica changed, char[] password, String sourceAddress, char[] sourcePassword) {
