@@ -6,6 +6,7 @@ import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
+import com.example.translations.api.security.UserProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,7 +37,7 @@ class DatabaseIntegrationTests {
 
     @Test
     void proceduresTriggersAndRollback() throws Exception {
-        login(DatabaseSession.ADMIN, "ADMIN");
+        login(UserProfile.ADMIN);
         long order = 0;
         try {
             long original = firstId(Relation.LANGUAGES);
@@ -110,16 +111,17 @@ class DatabaseIntegrationTests {
     }
 
     @Test
-    void readerCanQueryEveryBusinessRelationAndCannotWrite() throws Exception {
-        login(DatabaseSession.READER, "READER");
+    void translatorCanQueryEveryBusinessRelationAndCannotWrite() throws Exception {
+        login(UserProfile.TRANSLATOR);
         try {
             for (Relation relation : Relation.values()) {
                 if (relation.schema().equals("public")) {
                     assertFalse(data.getPage(relation, 0).columns().isEmpty(), relation.name());
                     if (relation.editable()) {
                         assertEquals(Boolean.FALSE, jdbc.queryForObject("""
-                                SELECT has_table_privilege(current_user, ?, 'INSERT, UPDATE, DELETE, TRUNCATE')
-                                """, Boolean.class, relation.qualifiedName()));
+                                SELECT has_any_column_privilege(?, 'INSERT, UPDATE')
+                                    OR has_table_privilege(?, 'DELETE, TRUNCATE')
+                                """, Boolean.class, relation.qualifiedName(), relation.qualifiedName()));
                     }
                 }
             }
@@ -130,10 +132,10 @@ class DatabaseIntegrationTests {
             assertDenied(assertThrows(DataAccessException.class, () -> jdbc.queryForList("SELECT * FROM audit.ddl_log")));
             assertThrows(IllegalArgumentException.class, () -> session.changePassword("weak".toCharArray()));
 
-            char[] password = System.getenv("TRANSLATIONS_TEST_READER_PASSWORD").toCharArray();
+            char[] password = password(UserProfile.TRANSLATOR);
             try {
                 session.changePassword(password);
-                assertEquals(DatabaseSession.READER, jdbc.queryForObject("SELECT current_user", String.class));
+                assertEquals(UserProfile.TRANSLATOR.username(), jdbc.queryForObject("SELECT current_user", String.class));
             } finally {
                 Arrays.fill(password, '\0');
             }
@@ -143,9 +145,95 @@ class DatabaseIntegrationTests {
     }
 
     @Test
+    @EnabledIfEnvironmentVariable(named = "TRANSLATIONS_TEST_EMPLOYEE_PASSWORD", matches = ".+")
+    void employeeCanManageOrdersAndAddReferenceData() throws Exception {
+        login(UserProfile.EMPLOYEE);
+        long client = 0;
+        long language = 0;
+        long type = 0;
+        long format = 0;
+        long order = 0;
+        try {
+            for (Relation relation : Relation.values()) {
+                if (!relation.schema().equals("public")) {
+                    continue;
+                }
+                String name = relation.qualifiedName();
+                assertEquals(Boolean.TRUE, jdbc.queryForObject(
+                        "SELECT has_table_privilege(?, 'SELECT')", Boolean.class, name), name);
+                assertEquals(UserProfile.EMPLOYEE.canCreate(relation), jdbc.queryForObject(
+                        "SELECT has_any_column_privilege(?, 'INSERT')", Boolean.class, name), name);
+                assertEquals(UserProfile.EMPLOYEE.canEdit(relation), jdbc.queryForObject(
+                        "SELECT has_any_column_privilege(?, 'UPDATE')", Boolean.class, name), name);
+                assertEquals(UserProfile.EMPLOYEE.canDelete(relation), jdbc.queryForObject(
+                        "SELECT has_table_privilege(?, 'DELETE')", Boolean.class, name), name);
+                assertEquals(Boolean.FALSE, jdbc.queryForObject(
+                        "SELECT has_table_privilege(?, 'TRUNCATE')", Boolean.class, name), name);
+            }
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.update("DELETE FROM public.translation_orders WHERE false")));
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.update("UPDATE public.clients SET first_name = 'Проверка' WHERE false")));
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.update("DELETE FROM public.languages WHERE false")));
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.update("UPDATE public.translators SET info = 'Проверка' WHERE false")));
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.queryForList("SELECT * FROM audit.dml_log")));
+
+            String suffix = UUID.randomUUID().toString();
+            client = data.create(Relation.CLIENTS, Map.of("last_name", "Проверка " + suffix));
+            language = data.create(Relation.LANGUAGES, Map.of("language_name", "Проверка " + suffix));
+            type = data.create(Relation.TYPES, Map.of("type_name", "Проверка " + suffix));
+            format = data.create(Relation.FORMATS, Map.of("format_name", "Проверка " + suffix));
+            order = data.create(Relation.ORDERS, Map.of(
+                    "client_id", client, "lead_id", firstId(Relation.LEADS), "translation_type_id", type,
+                    "original_language_id", firstId(Relation.LANGUAGES), "input_format_id", format,
+                    "output_format_id", format, "words_count", 100,
+                    "planned_end_date", Timestamp.valueOf(LocalDateTime.now().plusDays(1)), "price", 1000));
+            data.update(Relation.ORDERS, order, Map.of("notes", "Правка сотрудника"));
+            assertEquals("Правка сотрудника", data.getRecord(Relation.ORDERS, order).get("notes"));
+            assertDenied(assertThrows(DataAccessException.class,
+                    () -> jdbc.update("UPDATE public.translation_orders SET order_id = order_id WHERE false")));
+
+            var translators = jdbc.queryForList("SELECT translator_id FROM translators ORDER BY translator_id LIMIT 3",
+                    Long.class);
+            orders.addLanguage(order, language);
+            orders.addTranslator(order, translators.getFirst());
+            orders.transfer(order, translators.getFirst(), translators.get(1));
+            orders.assignTranslators(order, List.of(translators.get(2)));
+            assertEquals(translators.subList(1, 3), participants(order));
+            orders.complete(order);
+            assertNotNull(data.getRecord(Relation.ORDERS, order).get("real_end_date"));
+        } finally {
+            session.logout();
+            try {
+                login(UserProfile.ADMIN);
+                if (order != 0) {
+                    data.delete(Relation.ORDERS, order);
+                }
+                if (format != 0) {
+                    data.delete(Relation.FORMATS, format);
+                }
+                if (type != 0) {
+                    data.delete(Relation.TYPES, type);
+                }
+                if (language != 0) {
+                    data.delete(Relation.LANGUAGES, language);
+                }
+                if (client != 0) {
+                    data.delete(Relation.CLIENTS, client);
+                }
+            } finally {
+                session.logout();
+            }
+        }
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "TRANSLATIONS_TEST_OWNER_PASSWORD", matches = ".+")
     void auditBackupAndRestore(@TempDir Path directory) throws Exception {
-        login(DatabaseSession.ADMIN, "ADMIN");
+        login(UserProfile.ADMIN);
         String restored = null;
         String password = System.getenv("TRANSLATIONS_TEST_OWNER_PASSWORD");
         try {
@@ -181,8 +269,17 @@ class DatabaseIntegrationTests {
         }
     }
 
-    private void login(String username, String role) throws Exception {
-        session.login(username, System.getenv("TRANSLATIONS_TEST_" + role + "_PASSWORD").toCharArray());
+    private void login(UserProfile profile) throws Exception {
+        char[] password = password(profile);
+        try {
+            session.login(profile, password);
+        } finally {
+            Arrays.fill(password, '\0');
+        }
+    }
+
+    private char[] password(UserProfile profile) {
+        return System.getenv("TRANSLATIONS_TEST_" + profile.name() + "_PASSWORD").toCharArray();
     }
 
     private long firstId(Relation relation) {

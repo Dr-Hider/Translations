@@ -1,6 +1,7 @@
 package com.example.translations.desktop;
 
 import com.example.translations.api.data.entity.Relation;
+import com.example.translations.api.security.UserProfile;
 
 import java.util.Arrays;
 import java.util.List;
@@ -47,11 +48,8 @@ final class RecordPresentation {
         return switch (field) {
             case "order_id" -> "№ " + text;
             case "price", "total_order_value" -> DesktopStyle.money((Number) value);
-            case "username" -> switch (text) {
-                case "translations_admin" -> "Администратор";
-                case "translations_reader" -> "Сотрудник";
-                default -> "Служебная учётная запись";
-            };
+            case "username" -> UserProfile.forUsername(text).map(UserProfile::toString)
+                    .orElse("Служебная учётная запись");
             case "table_name" -> subject(text);
             case "object_identity" -> subject(text.replaceFirst("^public\\.", ""));
             case "operation" -> switch (text) {

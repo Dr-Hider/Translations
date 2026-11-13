@@ -4,6 +4,7 @@ import com.example.translations.api.data.dto.TableResponse;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.exception.UserMessageException;
+import com.example.translations.api.security.UserProfile;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import javax.swing.*;
@@ -15,7 +16,7 @@ import java.util.Map;
 final class RelationPanel extends JPanel {
     private final DesktopWindow window;
     private final DataService service;
-    private final boolean admin;
+    private final UserProfile profile;
     private final JComboBox<Relation> relations;
     private final JTable table = new JTable();
     private final JButton add = DesktopStyle.button("+ Добавить", true);
@@ -29,11 +30,11 @@ final class RelationPanel extends JPanel {
     private boolean more;
     private int page;
 
-    RelationPanel(DesktopWindow window, DataService service, boolean admin, Relation... choices) {
+    RelationPanel(DesktopWindow window, DataService service, UserProfile profile, Relation... choices) {
         super(new BorderLayout(0, 8));
         this.window = window;
         this.service = service;
-        this.admin = admin;
+        this.profile = profile;
         this.relations = new JComboBox<>(choices);
 
         JButton reload = DesktopStyle.button("Обновить", false);
@@ -44,11 +45,9 @@ final class RelationPanel extends JPanel {
         }
         controls.add(reload);
         controls.add(details);
-        if (admin) {
-            controls.add(add);
-            controls.add(edit);
-            controls.add(delete);
-        }
+        controls.add(add);
+        controls.add(edit);
+        controls.add(delete);
         add(controls, BorderLayout.NORTH);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -147,10 +146,14 @@ final class RelationPanel extends JPanel {
     }
 
     private void updateButtons() {
-        boolean canEdit = admin && relation().editable() && !fields.isEmpty();
-        add.setEnabled(canEdit);
-        edit.setEnabled(canEdit && table.getSelectedRow() >= 0);
-        delete.setEnabled(canEdit && table.getSelectedRow() >= 0);
+        Relation relation = relation();
+        boolean hasSelection = !fields.isEmpty() && table.getSelectedRow() >= 0;
+        add.setVisible(profile.canCreate(relation));
+        edit.setVisible(profile.canEdit(relation));
+        delete.setVisible(profile.canDelete(relation));
+        add.setEnabled(!fields.isEmpty());
+        edit.setEnabled(hasSelection);
+        delete.setEnabled(hasSelection);
         previous.setEnabled(page > 0);
         next.setEnabled(more);
     }

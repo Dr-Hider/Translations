@@ -3,6 +3,7 @@ package com.example.translations.desktop;
 import com.example.translations.api.admin.service.AdminService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
+import com.example.translations.api.security.UserProfile;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -23,7 +24,7 @@ final class AdminPanel extends JPanel {
         this.window = window;
         this.service = service;
 
-        audit = new RelationPanel(window, dataService, false, Relation.DML, Relation.DDL);
+        audit = new RelationPanel(window, dataService, UserProfile.ADMIN, Relation.DML, Relation.DDL);
         JPanel logs = new JPanel(new BorderLayout());
         logs.add(actions("Журнал изменений записей и структуры базы.",
                 button("Проверить журнал структуры", () -> window.run("Проверка журнала…", () -> {

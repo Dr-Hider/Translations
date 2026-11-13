@@ -5,6 +5,8 @@ import org.postgresql.PGConnection;
 import java.io.Console;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Map;
 
 public final class PasswordProvisioning {
     private PasswordProvisioning() {
@@ -20,32 +22,34 @@ public final class PasswordProvisioning {
         if (owner.isEmpty()) {
             owner = "postgres";
         }
-        char[] admin = null;
-        char[] reader = null;
+        Map<UserProfile, char[]> passwords = new EnumMap<>(UserProfile.class);
         char[] ownerPassword = console.readPassword("Пароль роли %s: ", owner);
         if (ownerPassword == null) {
             return;
         }
 
         try {
-            admin = readPassword(console, DatabaseSession.ADMIN);
-            reader = readPassword(console, DatabaseSession.READER);
-            if (Arrays.equals(admin, reader)) {
-                throw new IllegalArgumentException("Учётным записям нужны разные пароли.");
+            for (UserProfile profile : UserProfile.values()) {
+                char[] password = readPassword(console, profile.username());
+                if (passwords.values().stream().anyMatch(existing -> Arrays.equals(existing, password))) {
+                    erase(password);
+                    throw new IllegalArgumentException("Учётным записям нужны разные пароли.");
+                }
+                passwords.put(profile, password);
             }
 
             try (var connection = session.getConnection(owner, new String(ownerPassword))) {
                 connection.setAutoCommit(false);
                 PGConnection postgres = connection.unwrap(PGConnection.class);
-                postgres.alterUserPassword(DatabaseSession.ADMIN, admin, "scram-sha-256");
-                postgres.alterUserPassword(DatabaseSession.READER, reader, "scram-sha-256");
+                for (var entry : passwords.entrySet()) {
+                    postgres.alterUserPassword(entry.getKey().username(), entry.getValue(), "scram-sha-256");
+                }
                 connection.commit();
             }
-            console.printf("Пароли обеих ролей установлены.%n");
+            console.printf("Пароли всех трёх профилей установлены.%n");
         } finally {
             erase(ownerPassword);
-            erase(admin);
-            erase(reader);
+            passwords.values().forEach(PasswordProvisioning::erase);
         }
     }
 

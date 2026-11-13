@@ -6,6 +6,7 @@ import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
 import com.example.translations.api.security.PasswordPolicy;
+import com.example.translations.api.security.UserProfile;
 
 import javax.swing.*;
 import java.awt.*;
@@ -78,7 +79,7 @@ public class DesktopWindow extends JFrame {
 
         JPanel form = new JPanel(new GridLayout(0, 1, 0, 5));
         form.setOpaque(false);
-        JComboBox<String> users = new JComboBox<>(new String[]{"Администратор", "Сотрудник · только чтение"});
+        JComboBox<UserProfile> users = new JComboBox<>(UserProfile.values());
         JPasswordField password = new JPasswordField(23);
         JButton signIn = DesktopStyle.button("Войти", true);
         form.add(DesktopStyle.label("Профиль", 13, Font.BOLD, DesktopStyle.INK));
@@ -88,12 +89,12 @@ public class DesktopWindow extends JFrame {
         login.add(form, BorderLayout.CENTER);
         login.add(signIn, BorderLayout.SOUTH);
         signIn.addActionListener(event -> {
-            String username = users.getSelectedIndex() == 0 ? DatabaseSession.ADMIN : DatabaseSession.READER;
+            UserProfile profile = (UserProfile) users.getSelectedItem();
             char[] secret = password.getPassword();
             password.setText("");
             run("Вход в систему…", "Не удалось войти. Попробуйте снова или обратитесь к администратору.", () -> {
                 try {
-                    session.login(username, secret);
+                    session.login(profile, secret);
                     return null;
                 } finally {
                     Arrays.fill(secret, '\0');
@@ -123,15 +124,15 @@ public class DesktopWindow extends JFrame {
     }
 
     private void showWorkspace() {
-        boolean admin = session.isAdmin();
-        OrdersPanel orders = new OrdersPanel(this, dataService, orderService, admin);
-        RelationPanel clients = new RelationPanel(this, dataService, admin, Relation.CLIENTS);
-        RelationPanel team = new RelationPanel(this, dataService, admin, Relation.TRANSLATORS,
+        UserProfile current = session.profile();
+        OrdersPanel orders = new OrdersPanel(this, dataService, orderService, current);
+        RelationPanel clients = new RelationPanel(this, dataService, current, Relation.CLIENTS);
+        RelationPanel team = new RelationPanel(this, dataService, current, Relation.TRANSLATORS,
                 Relation.LEADS, Relation.NOTARIES);
-        RelationPanel catalog = new RelationPanel(this, dataService, admin, Relation.LANGUAGES,
+        RelationPanel catalog = new RelationPanel(this, dataService, current, Relation.LANGUAGES,
                 Relation.TYPES, Relation.FORMATS);
-        RelationPanel assignments = new RelationPanel(this, dataService, admin, Relation.PARTICIPANTS, Relation.TARGETS);
-        RelationPanel reports = new RelationPanel(this, dataService, false, Relation.DETAILS,
+        RelationPanel assignments = new RelationPanel(this, dataService, current, Relation.PARTICIPANTS, Relation.TARGETS);
+        RelationPanel reports = new RelationPanel(this, dataService, current, Relation.DETAILS,
                 Relation.STATUSES, Relation.OVERDUE, Relation.WORKLOAD, Relation.TARGET_REPORT);
 
         JPanel sidebar = new JPanel(new BorderLayout());
@@ -147,7 +148,7 @@ public class DesktopWindow extends JFrame {
         menu.add(Box.createVerticalStrut(26));
         sidebar.add(menu, BorderLayout.NORTH);
 
-        JLabel profile = DesktopStyle.label(admin ? "Администратор" : "Сотрудник · чтение",
+        JLabel profile = DesktopStyle.label(current.toString(),
                 13, Font.BOLD, new Color(0xCCD9EE));
         JPanel account = new JPanel(new GridLayout(0, 1, 0, 7));
         account.setOpaque(false);
@@ -182,7 +183,7 @@ public class DesktopWindow extends JFrame {
         addPage(menu, pages, selected, title, "Справочники", catalog, catalog::reload);
         addPage(menu, pages, selected, title, "Назначения", assignments, assignments::reload);
         addPage(menu, pages, selected, title, "Отчёты", reports, reports::reload);
-        if (admin) {
+        if (current == UserProfile.ADMIN) {
             menu.add(Box.createVerticalStrut(15));
             AdminPanel administration = new AdminPanel(this, adminService, dataService);
             addPage(menu, pages, selected, title, "Администрирование", administration, administration::refreshAudit);

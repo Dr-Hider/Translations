@@ -7,6 +7,7 @@ import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.dto.OrderPage;
 import com.example.translations.api.order.dto.OrderSummary;
 import com.example.translations.api.order.service.OrderService;
+import com.example.translations.api.security.UserProfile;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -21,7 +22,7 @@ final class OrdersPanel extends JPanel {
     private final DesktopWindow window;
     private final DataService data;
     private final OrderService orders;
-    private final boolean admin;
+    private final UserProfile profile;
     private final JTable table = new JTable();
     private final JTextField search = new JTextField(20);
     private final JComboBox<OrderFilter> filter = new JComboBox<>(OrderFilter.values());
@@ -39,12 +40,12 @@ final class OrdersPanel extends JPanel {
     private int page;
     private boolean more;
 
-    OrdersPanel(DesktopWindow window, DataService data, OrderService orders, boolean admin) {
+    OrdersPanel(DesktopWindow window, DataService data, OrderService orders, UserProfile profile) {
         super(new BorderLayout(0, 17));
         this.window = window;
         this.data = data;
         this.orders = orders;
-        this.admin = admin;
+        this.profile = profile;
         add(summary(), BorderLayout.NORTH);
 
         DesktopStyle.table(table);
@@ -58,8 +59,12 @@ final class OrdersPanel extends JPanel {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
-                if (event.getClickCount() == 2 && admin && selected() != null) {
-                    edit(selected().id());
+                if (event.getClickCount() == 2 && selected() != null) {
+                    if (profile.canEdit(Relation.ORDERS)) {
+                        edit(selected().id());
+                    } else {
+                        open(selected());
+                    }
                 }
             }
         });
@@ -123,7 +128,7 @@ final class OrdersPanel extends JPanel {
         row.add(action("Найти", false, () -> load(0, null)));
         row.add(filter);
         row.add(action("Обновить", false, this::reload));
-        if (admin) {
+        if (profile.canCreate(Relation.ORDERS)) {
             row.add(action("+ Новый заказ", true, () -> edit(null)));
         }
         return row;
@@ -270,26 +275,33 @@ final class OrdersPanel extends JPanel {
             }
             card.add(Box.createVerticalStrut(11));
             addAction(card, "Открыть карточку", false, () -> open(order));
-            if (admin) {
+            if (profile.canEdit(Relation.ORDERS)) {
                 addAction(card, "Изменить заказ", false, () -> edit(order.id()));
                 boolean open = !"Завершён".equals(order.status());
                 if (open) {
                     addAction(card, "Назначить переводчиков", true, () -> assign(order));
                     addAction(card, "Добавить язык", false, () -> addLanguage(order));
                 }
-                JButton more = DesktopStyle.button("Другие действия", false);
-                more.setAlignmentX(Component.LEFT_ALIGNMENT);
-                more.addActionListener(event -> {
-                    JPopupMenu menu = new JPopupMenu();
-                    if (open) {
-                        menu.add(menuItem("Передать заказ", () -> transfer(order)));
-                        menu.add(menuItem("Завершить заказ", () -> complete(order)));
-                        menu.addSeparator();
-                    }
-                    menu.add(menuItem("Удалить заказ", () -> delete(order)));
-                    menu.show(more, 0, more.getHeight());
-                });
-                card.add(more);
+                boolean canDelete = profile.canDelete(Relation.ORDERS);
+                if (open || canDelete) {
+                    JButton more = DesktopStyle.button("Другие действия", false);
+                    more.setAlignmentX(Component.LEFT_ALIGNMENT);
+                    more.addActionListener(event -> {
+                        JPopupMenu menu = new JPopupMenu();
+                        if (open) {
+                            menu.add(menuItem("Передать заказ", () -> transfer(order)));
+                            menu.add(menuItem("Завершить заказ", () -> complete(order)));
+                        }
+                        if (canDelete) {
+                            if (open) {
+                                menu.addSeparator();
+                            }
+                            menu.add(menuItem("Удалить заказ", () -> delete(order)));
+                        }
+                        menu.show(more, 0, more.getHeight());
+                    });
+                    card.add(more);
+                }
             }
         }
         JScrollPane scroll = new JScrollPane(card);
