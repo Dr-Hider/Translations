@@ -1,3 +1,14 @@
 spring:
   application:
-    name: Translations
+    name: translations
+  main:
+    headless: false
+
+translations:
+  database:
+    host: ${DB_HOST:localhost}
+    port: ${DB_PORT:5432}
+    name: ${DB_NAME:translations_db}
+  admin:
+    postgres-bin: ${PG_BIN:C:/Program Files/PostgreSQL/18/bin}
+    scheduler-task: ${BACKUP_TASK:ChamberTranslationsWeeklyBackup}
