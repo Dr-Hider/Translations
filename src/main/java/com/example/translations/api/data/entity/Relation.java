@@ -16,8 +16,8 @@ public enum Relation {
     OVERDUE("overdue_orders", "Просроченные заказы", "order_id", false),
     WORKLOAD("translator_workload", "Нагрузка переводчиков", "translator_id", false),
     TARGET_REPORT("order_target_languages_view", "Заказы и языки перевода", "order_id", false),
-    DML("audit", "dml_log", "Аудит DML", "event_id", false),
-    DDL("audit", "ddl_log", "Аудит DDL", "event_id", false);
+    DML("audit", "dml_log", "Изменения данных", "event_id", false),
+    DDL("audit", "ddl_log", "Изменения структуры", "event_id", false);
 
     private final String schema;
     private final String table;

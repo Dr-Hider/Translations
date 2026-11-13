@@ -1,5 +1,7 @@
 package com.example.translations.api.order.repository;
 
+import com.example.translations.api.exception.UserMessageException;
+
 import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.dto.OrderPage;
@@ -86,7 +88,7 @@ public class OrderRepository {
         var orders = jdbc.queryForList("SELECT order_id FROM public.translation_orders WHERE order_id = ? FOR UPDATE",
                 Long.class, orderId);
         if (orders.isEmpty()) {
-            throw new IllegalArgumentException("Заказ с таким ID отсутствует.");
+            throw new UserMessageException("Заказ больше не доступен. Обновите список.");
         }
     }
 

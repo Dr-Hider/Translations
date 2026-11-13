@@ -1,5 +1,7 @@
 package com.example.translations.api.order.service;
 
+import com.example.translations.api.exception.UserMessageException;
+
 import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.dto.OrderPage;
@@ -59,12 +61,12 @@ public class OrderService {
     @Transactional
     public void transfer(long orderId, long oldTranslator, long newTranslator) {
         if (oldTranslator == newTranslator) {
-            throw new IllegalArgumentException("Исходный и новый переводчики должны различаться.");
+            throw new UserMessageException("Выберите другого переводчика для передачи заказа.");
         }
 
         repository.lockOrder(orderId);
         if (repository.removeTranslator(orderId, oldTranslator) == 0) {
-            throw new IllegalArgumentException("Исходный переводчик не назначен на заказ.");
+            throw new UserMessageException("Этот переводчик больше не назначен на заказ. Обновите список.");
         }
 
         repository.addTranslator(orderId, newTranslator);

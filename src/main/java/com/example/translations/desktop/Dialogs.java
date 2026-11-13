@@ -1,10 +1,10 @@
 package com.example.translations.desktop;
 
-import org.postgresql.util.PSQLException;
+import com.example.translations.api.exception.UserMessageException;
+
 
 import javax.swing.*;
 import java.awt.*;
-import java.sql.SQLException;
 import java.util.Arrays;
 
 final class Dialogs {
@@ -40,23 +40,18 @@ final class Dialogs {
     }
 
     static void showError(Component parent, Throwable exception) {
-        Throwable cause = exception;
-        while (cause.getCause() != null && !(cause instanceof PSQLException)) {
-            cause = cause.getCause();
-        }
+        showError(parent, exception, "Не удалось выполнить действие. Попробуйте снова.");
+    }
 
-        String message = cause.getMessage();
-        if (cause instanceof PSQLException postgres && postgres.getServerErrorMessage() != null) {
-            var error = postgres.getServerErrorMessage();
-            message = error.getMessage();
-            if (error.getDetail() != null) {
-                message += "\n" + error.getDetail();
-            }
-        }
-        if (cause instanceof SQLException sql && "28P01".equals(sql.getSQLState())) {
-            message = "Неверное имя пользователя или пароль.";
-        }
-        showText(parent, "Операция не выполнена", message == null ? cause.toString() : message);
+    static void showError(Component parent, Throwable exception, String fallback) {
+        JTextArea text = new JTextArea(ErrorMessages.message(exception, fallback));
+        text.setFont(UIManager.getFont("Label.font"));
+        text.setColumns(38);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setEditable(false);
+        text.setOpaque(false);
+        JOptionPane.showMessageDialog(parent, text, "Не удалось выполнить действие", JOptionPane.ERROR_MESSAGE);
     }
 
     static char[] newPassword(Component parent, String rules) {
@@ -83,7 +78,7 @@ final class Dialogs {
         repeat.setText("");
         if (!equal) {
             Arrays.fill(first, '\0');
-            showError(parent, new IllegalArgumentException("Введённые пароли различаются."));
+            showError(parent, new UserMessageException("Пароли не совпадают. Введите новый пароль дважды."));
             return null;
         }
         return first;

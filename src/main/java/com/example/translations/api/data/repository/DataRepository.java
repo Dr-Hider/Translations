@@ -35,7 +35,20 @@ public class DataRepository {
         if (relation == Relation.TARGET_REPORT) {
             order += ", target_language";
         }
-        return jdbc.queryForList("SELECT * FROM " + relation.qualifiedName()
+        String source = switch (relation) {
+            case PARTICIPANTS -> """
+                    (SELECT p.*, d.client_name, concat_ws(' ', t.last_name, t.first_name, t.middle_name) AS translator_name
+                     FROM public.order_participants p JOIN public.order_details d USING (order_id)
+                     JOIN public.translators t USING (translator_id)) AS assignments
+                    """;
+            case TARGETS -> """
+                    (SELECT l.*, d.client_name, d.original_language, n.language_name AS target_language
+                     FROM public.order_target_languages l JOIN public.order_details d USING (order_id)
+                     JOIN public.languages n USING (language_id)) AS languages
+                    """;
+            default -> relation.qualifiedName();
+        };
+        return jdbc.queryForList("SELECT * FROM " + source
                 + " ORDER BY " + order + " LIMIT ? OFFSET ?", limit, offset);
     }
 
@@ -46,7 +59,7 @@ public class DataRepository {
 
     public List<RecordOption> getOptions(Relation relation) {
         String label = switch (relation) {
-            case CLIENTS -> "coalesce(nullif(company_name, ''), nullif(concat_ws(' ', last_name, first_name, middle_name), ''), 'Заказчик №' || client_id)";
+            case CLIENTS -> "coalesce(nullif(company_name, ''), nullif(concat_ws(' ', last_name, first_name, middle_name), ''), nullif(email, ''), 'Без имени')";
             case LEADS, TRANSLATORS, NOTARIES -> "concat_ws(' ', last_name, first_name, middle_name)";
             case LANGUAGES -> "language_name";
             case TYPES -> "type_name";

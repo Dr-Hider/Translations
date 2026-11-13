@@ -71,10 +71,14 @@ class DatabaseIntegrationTests {
             assertThrows(DataAccessException.class, () -> data.create(Relation.TARGETS,
                     Map.of("order_id", id, "language_id", original)));
             orders.addLanguage(id, target);
+            assertTrue(data.getPage(Relation.TARGETS, 0).rows().stream().anyMatch(row ->
+                    row.get("order_id").equals(id) && row.get("target_language") instanceof String));
             assertThrows(DataAccessException.class, () -> data.update(Relation.ORDERS, id,
                     Map.of("original_language_id", target)));
 
             orders.addTranslator(id, translators.get(0));
+            assertTrue(data.getPage(Relation.PARTICIPANTS, 0).rows().stream().anyMatch(row ->
+                    row.get("order_id").equals(id) && row.get("translator_name") instanceof String));
             assertThrows(DataAccessException.class, () -> orders.assignTranslators(id,
                     List.of(translators.get(1), translators.get(0))));
             assertEquals(List.of(translators.get(0)), participants(id));
@@ -150,7 +154,8 @@ class DatabaseIntegrationTests {
                     SELECT count(DISTINCT command_tag) >= 3 FROM audit.ddl_log
                     WHERE username = current_user AND object_identity LIKE 'public.audit_demo_%'
                     """, Boolean.class));
-            assertTrue(admin.replicationStatus().contains("wal_level"));
+            assertFalse(admin.replicationStatus().isBlank());
+            assertFalse(admin.replicationStatus().contains("wal_level"));
 
             Path backup = directory.resolve("translations.dump");
             admin.backup(backup);

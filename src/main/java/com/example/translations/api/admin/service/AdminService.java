@@ -1,6 +1,7 @@
 package com.example.translations.api.admin.service;
 
 import com.example.translations.api.admin.repository.AdminRepository;
+import com.example.translations.api.exception.UserMessageException;
 import com.example.translations.api.security.DatabaseSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -40,7 +42,7 @@ public class AdminService {
 
         Path destination = path.toAbsolutePath();
         if (Files.exists(destination)) {
-            throw new IllegalArgumentException("Файл уже существует. Выберите новое имя.");
+            throw new UserMessageException("Файл с таким именем уже существует. Выберите другое имя.");
         }
 
         Path temporary = Files.createTempFile(destination.getParent(), "translations_", ".partial");
@@ -58,13 +60,27 @@ public class AdminService {
     public String restore(Path path, String username, char[] password) throws IOException, InterruptedException {
         requireAdmin();
         if (!Files.isRegularFile(path)) {
-            throw new IllegalArgumentException("Выберите файл резервной копии.");
+            throw new UserMessageException("Выберите существующий файл резервной копии.");
+        }
+        if (username.isBlank()) {
+            throw new UserMessageException("Введите имя учётной записи для восстановления.");
         }
         String database = "translations_restore_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
         Map<String, String> environment = postgresEnvironment(new String(password));
-        run(List.of(postgresBin.resolve("pg_restore").toString(), "--list", path.toAbsolutePath().toString()), environment);
-        run(List.of(postgresBin.resolve("createdb").toString(), "-h", session.host(), "-p",
-                String.valueOf(session.port()), "-U", username, "-w", "--template=template0", database), environment);
+        try {
+            run(List.of(postgresBin.resolve("pg_restore").toString(), "--list", path.toAbsolutePath().toString()),
+                    environment);
+        } catch (IOException exception) {
+            throw new UserMessageException("Не удалось прочитать резервную копию. Проверьте файл или выберите другую копию.",
+                    exception);
+        }
+        try {
+            run(List.of(postgresBin.resolve("createdb").toString(), "-h", session.host(), "-p",
+                    String.valueOf(session.port()), "-U", username, "-w", "--template=template0", database), environment);
+        } catch (IOException exception) {
+            throw new UserMessageException("Не удалось подготовить место для восстановления. Проверьте имя и пароль "
+                    + "учётной записи. Если проблема повторится, обратитесь к администратору.", exception);
+        }
         try {
             List<String> arguments = postgresCommand("pg_restore", username, database);
             arguments.addAll(List.of("--single-transaction", "--exit-on-error", "--no-owner",
@@ -97,7 +113,30 @@ public class AdminService {
 
     public String schedulerStatus() throws IOException, InterruptedException {
         requireAdmin();
-        return run(List.of("schtasks.exe", "/Query", "/TN", schedulerTask, "/FO", "LIST", "/V"), Map.of());
+        String script = """
+                [Console]::OutputEncoding = [Text.Encoding]::UTF8
+                $ErrorActionPreference = 'Stop'
+                $task = Get-ScheduledTask -TaskName $env:TRANSLATIONS_BACKUP_TASK
+                $info = Get-ScheduledTaskInfo -InputObject $task
+                $state = switch ($task.State) {
+                    'Ready' { 'Включено' }
+                    'Running' { 'Выполняется' }
+                    'Disabled' { 'Выключено' }
+                    default { 'Состояние неизвестно' }
+                }
+                $next = if ($info.NextRunTime.Year -gt 2000) { $info.NextRunTime.ToString('dd.MM.yyyy HH:mm') }
+                        else { 'Не запланирован' }
+                $last = if ($info.LastRunTime.Year -le 2000) { 'Ещё не запускалось' }
+                        elseif ($task.State -eq 'Running') { 'Выполняется' }
+                        elseif ($info.LastTaskResult -eq 0) { 'Копия создана' }
+                        else { 'Копию создать не удалось' }
+                "Расписание: $state"
+                "Следующий запуск: $next"
+                "Последний результат: $last"
+                """;
+        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
+        return run(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded),
+                Map.of("TRANSLATIONS_BACKUP_TASK", schedulerTask));
     }
 
     public void runScheduledBackup() throws IOException, InterruptedException {
@@ -152,7 +191,7 @@ public class AdminService {
 
     private void requireAdmin() {
         if (!session.isAdmin()) {
-            throw new IllegalStateException("Действие доступно администратору.");
+            throw new UserMessageException("Это действие доступно администратору.");
         }
     }
 }

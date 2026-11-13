@@ -1,8 +1,10 @@
 package com.example.translations.api.security;
 
+import com.example.translations.api.exception.UserMessageException;
+
 public final class PasswordPolicy {
-    public static final String RULES = "Пароль должен содержать 12–64 символа ASCII без пробелов, "
-            + "заглавную и строчную буквы, цифру и специальный символ.";
+    public static final String RULES = "Пароль должен содержать от 12 до 64 знаков без пробелов, "
+            + "заглавную и строчную латинские буквы, цифру и знак, например ! или ?.";
 
     private PasswordPolicy() {
     }
@@ -23,7 +25,7 @@ public final class PasswordPolicy {
         }
 
         if (password.length < 12 || password.length > 64 || !printable || !lower || !upper || !digit || !special) {
-            throw new IllegalArgumentException(RULES);
+            throw new UserMessageException(RULES);
         }
     }
 }

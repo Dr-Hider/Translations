@@ -1,5 +1,7 @@
 package com.example.translations.desktop;
 
+import com.example.translations.api.exception.UserMessageException;
+
 import com.example.translations.api.data.dto.Column;
 import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.entity.Relation;
@@ -32,13 +34,7 @@ final class RecordEditor {
             Map.entry("order_id", "Заказ"), Map.entry("translator_id", "Переводчик")
     );
     private static final Map<String, String> LABELS = Map.ofEntries(
-            Map.entry("client_id", "ID заказчика"), Map.entry("lead_id", "ID руководителя"),
-            Map.entry("notary_id", "ID нотариуса"), Map.entry("translator_id", "ID переводчика"),
-            Map.entry("language_id", "ID языка"), Map.entry("format_id", "ID формата"),
-            Map.entry("translation_type_id", "ID вида перевода"), Map.entry("order_id", "ID заказа"),
-            Map.entry("participant_id", "ID участника"), Map.entry("order_target_lang_id", "ID связи"),
-            Map.entry("original_language_id", "ID языка оригинала"), Map.entry("input_format_id", "ID входного формата"),
-            Map.entry("output_format_id", "ID выходного формата"), Map.entry("last_name", "Фамилия"),
+            Map.entry("order_id", "Номер заказа"), Map.entry("last_name", "Фамилия"),
             Map.entry("first_name", "Имя"), Map.entry("middle_name", "Отчество"), Map.entry("email", "Эл. почта"),
             Map.entry("address", "Адрес"), Map.entry("is_vip", "VIP"), Map.entry("is_legal_entity", "Юр. лицо"),
             Map.entry("company_name", "Компания"), Map.entry("bank_name", "Банк"), Map.entry("phone", "Телефон"),
@@ -57,22 +53,17 @@ final class RecordEditor {
             Map.entry("overdue_orders", "Просрочено"), Map.entry("total_words", "Всего слов"),
             Map.entry("active_words", "Слов в работе"), Map.entry("total_order_value", "Общая стоимость"),
             Map.entry("overdue_duration", "Длительность просрочки"),
-            Map.entry("event_id", "Событие"), Map.entry("happened_at", "Время"),
-            Map.entry("txid", "Транзакция"), Map.entry("username", "Пользователь"),
-            Map.entry("actor_role", "Роль"), Map.entry("application_name", "Приложение"),
-            Map.entry("client_address", "Адрес подключения"), Map.entry("schema_name", "Схема"),
-            Map.entry("table_name", "Таблица"), Map.entry("operation", "Действие"),
-            Map.entry("old_row", "До изменения"), Map.entry("new_row", "После изменения"),
-            Map.entry("command_tag", "Команда"), Map.entry("object_type", "Тип объекта"),
-            Map.entry("object_identity", "Объект"), Map.entry("event_kind", "Тип события"),
-            Map.entry("query_text", "Запрос")
+            Map.entry("happened_at", "Время"), Map.entry("username", "Пользователь"),
+            Map.entry("table_name", "Раздел"), Map.entry("operation", "Действие"),
+            Map.entry("command_tag", "Действие"), Map.entry("object_type", "Категория"),
+            Map.entry("object_identity", "Что изменилось")
     );
 
     private RecordEditor() {
     }
 
     static String label(String name) {
-        return LABELS.getOrDefault(name, name);
+        return LABELS.getOrDefault(name, REFERENCE_LABELS.getOrDefault(name, "Поле"));
     }
 
     static String display(Object value) {
@@ -179,7 +170,7 @@ final class RecordEditor {
                 JOptionPane.PLAIN_MESSAGE, null, new String[]{"Сохранить", "Отмена"}, "Сохранить") == 0) {
             try {
                 return read(editors, row);
-            } catch (IllegalArgumentException exception) {
+            } catch (UserMessageException exception) {
                 Dialogs.showError(parent, exception);
             }
         }
@@ -194,7 +185,7 @@ final class RecordEditor {
                 RecordOption option = (RecordOption) choices.getSelectedItem();
                 Long value = option.id();
                 if (value == null && !column.nullable()) {
-                    throw new IllegalArgumentException("Выберите значение для поля «" + fieldLabel(column.name()) + "».");
+                    throw new UserMessageException("Выберите значение для поля «" + fieldLabel(column.name()) + "».");
                 }
                 if (row == null || !Objects.equals(oldValue, value)) {
                     values.put(column.name(), value);
@@ -217,7 +208,7 @@ final class RecordEditor {
                     return;
                 }
                 if (!column.nullable()) {
-                    throw new IllegalArgumentException("Заполните поле «" + label(column.name()) + "».");
+                    throw new UserMessageException("Заполните поле «" + label(column.name()) + "».");
                 }
                 values.put(column.name(), null);
                 return;
@@ -231,7 +222,7 @@ final class RecordEditor {
                     default -> text;
                 });
             } catch (IllegalArgumentException | java.time.DateTimeException exception) {
-                throw new IllegalArgumentException("Проверьте формат поля «" + label(column.name()) + "».");
+                throw new UserMessageException("Проверьте формат поля «" + label(column.name()) + "».");
             }
         });
         return values;

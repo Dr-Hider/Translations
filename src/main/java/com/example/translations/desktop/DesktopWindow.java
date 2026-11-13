@@ -17,6 +17,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 public class DesktopWindow extends JFrame {
+    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(DesktopWindow.class);
     private final DatabaseSession session;
     private final DataService dataService;
     private final OrderService orderService;
@@ -90,7 +91,7 @@ public class DesktopWindow extends JFrame {
             String username = users.getSelectedIndex() == 0 ? DatabaseSession.ADMIN : DatabaseSession.READER;
             char[] secret = password.getPassword();
             password.setText("");
-            run("Вход в систему…", () -> {
+            run("Вход в систему…", "Не удалось войти. Попробуйте снова или обратитесь к администратору.", () -> {
                 try {
                     session.login(username, secret);
                     return null;
@@ -251,6 +252,11 @@ public class DesktopWindow extends JFrame {
     }
 
     <T> void run(String message, Callable<T> work, Consumer<T> success) {
+        run(message, "Не удалось выполнить действие. Попробуйте снова. Если проблема повторится, "
+                + "обратитесь к администратору.", work, success);
+    }
+
+    <T> void run(String message, String fallback, Callable<T> work, Consumer<T> success) {
         if (busy) {
             return;
         }
@@ -272,8 +278,9 @@ public class DesktopWindow extends JFrame {
                     notice(" ");
                     success.accept(result);
                 } catch (ExecutionException exception) {
-                    notice("Операция не выполнена");
-                    Dialogs.showError(DesktopWindow.this, exception.getCause());
+                    notice("Действие не выполнено");
+                    LOGGER.warn("Desktop action failed: {}", message, exception.getCause());
+                    Dialogs.showError(DesktopWindow.this, exception.getCause(), fallback);
                 } catch (InterruptedException exception) {
                     Thread.currentThread().interrupt();
                 }

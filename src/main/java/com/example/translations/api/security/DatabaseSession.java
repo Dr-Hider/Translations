@@ -1,5 +1,7 @@
 package com.example.translations.api.security;
 
+import com.example.translations.api.exception.UserMessageException;
+
 import org.postgresql.PGConnection;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.datasource.AbstractDataSource;
@@ -34,7 +36,7 @@ public class DatabaseSession extends AbstractDataSource {
 
     public synchronized void login(String username, char[] password) throws SQLException {
         if (!ADMIN.equals(username) && !READER.equals(username)) {
-            throw new IllegalArgumentException("Выберите учётную запись приложения.");
+            throw new UserMessageException("Выберите профиль для входа.");
         }
 
         try (Connection connection = connect(database, username, new String(password));
@@ -43,7 +45,7 @@ public class DatabaseSession extends AbstractDataSource {
                      + "'public.translation_orders', 'INSERT') AS can_write")) {
             if (!result.next() || !username.equals(result.getString(1))
                     || ADMIN.equals(username) != result.getBoolean("can_write")) {
-                throw new SQLException("Права учётной записи не соответствуют роли приложения.");
+                throw new UserMessageException("Этот профиль недоступен. Обратитесь к администратору.");
             }
         }
 

@@ -32,19 +32,21 @@ final class AdminPanel extends JPanel {
                 }, result -> audit.showRelation(Relation.DDL)))), BorderLayout.NORTH);
         logs.add(audit, BorderLayout.CENTER);
 
-        tools.addTab("Аудит", logs);
-        tools.addTab("Резервные копии", actions("Восстановление создаёт отдельную тестовую базу.",
+        tools.addTab("Журнал изменений", logs);
+        tools.addTab("Резервные копии", actions("Восстановленные данные сохраняются отдельно от рабочих.",
                 button("Создать копию", this::backup), button("Восстановить из копии", this::restore)));
-        tools.addTab("Репликация", actions("Состояние публикаций, подписок и подключений текущей базы.",
-                button("Проверить состояние", () -> window.run("Проверка репликации…", service::replicationStatus,
-                        status -> Dialogs.showText(window, "Репликация PostgreSQL", status)))));
-        tools.addTab("Планировщик", actions("Управление еженедельной задачей резервного копирования в Windows.",
-                button("Показать задачу", () -> window.run("Запрос к Планировщику…", service::schedulerStatus,
-                        status -> Dialogs.showText(window, "Задача резервного копирования", status))),
-                button("Запустить задачу", () -> window.run("Запуск задачи…", () -> {
+        tools.addTab("Обмен данными", actions("Автоматическая передача данных между серверами.",
+                button("Проверить состояние", () -> window.run("Проверка обмена данными…", service::replicationStatus,
+                        status -> Dialogs.showText(window, "Обмен данными", status)))));
+        tools.addTab("Расписание копирования", actions("Еженедельное резервное копирование.",
+                button("Показать расписание", () -> window.run("Загрузка расписания…",
+                        "Расписание недоступно. Проверьте, настроено ли копирование в планировщике Windows.",
+                        service::schedulerStatus, status -> Dialogs.showText(window, "Расписание копирования", status))),
+                button("Запустить по запросу", () -> window.run("Запуск копирования…",
+                        "Не удалось запустить копирование. Проверьте, включено ли расписание.", () -> {
                     service.runScheduledBackup();
                     return null;
-                }, result -> window.notice("Планировщик принял запрос на запуск."))),
+                }, result -> window.notice("Запрос на копирование принят. Результат появится в расписании."))),
                 button("Открыть Планировщик Windows", () -> window.run("Запуск Планировщика…", () -> {
                     service.openScheduler();
                     return null;
@@ -65,10 +67,12 @@ final class AdminPanel extends JPanel {
         picker.setSelectedFile(new java.io.File("translations_" + timestamp + ".dump"));
         if (picker.showSaveDialog(window) == JFileChooser.APPROVE_OPTION) {
             Path path = picker.getSelectedFile().toPath();
-            window.run("Резервное копирование…", () -> {
+            window.run("Резервное копирование…",
+                    "Не удалось создать копию. Проверьте доступ к выбранной папке и свободное место.", () -> {
                 service.backup(path);
                 return path.toAbsolutePath();
-            }, saved -> Dialogs.showText(window, "Копия создана", saved.toString()));
+            }, saved -> Dialogs.showText(window, "Копия создана", "Файл «" + saved.getFileName()
+                    + "» сохранён в выбранной папке."));
         }
     }
 
@@ -81,26 +85,39 @@ final class AdminPanel extends JPanel {
         JTextField owner = new JTextField("postgres", 18);
         JPasswordField password = new JPasswordField(18);
         JPanel form = Dialogs.form();
-        Dialogs.field(form, 0, "Роль PostgreSQL с правами восстановления", owner);
+        Dialogs.field(form, 0, "Имя учётной записи для восстановления", owner);
         Dialogs.field(form, 1, "Пароль", password);
         if (JOptionPane.showConfirmDialog(window, form, "Восстановление в отдельную базу",
                 JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
             String username = owner.getText().strip();
             char[] secret = password.getPassword();
             password.setText("");
-            window.run("Восстановление копии…", () -> {
+            window.run("Восстановление копии…",
+                    "Не удалось восстановить данные. Попробуйте другую копию или обратитесь к администратору.", () -> {
                 try {
                     return service.restore(path, username, secret);
                 } finally {
                     Arrays.fill(secret, '\0');
                 }
-            }, database -> Dialogs.showText(window, "Восстановление завершено", "Тестовая база " + database));
+            }, this::showRestored);
+        }
+    }
+
+    private void showRestored(String database) {
+        int choice = JOptionPane.showOptionDialog(window,
+                "Данные из копии восстановлены отдельно от рабочих.", "Восстановление завершено",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null,
+                new String[]{"Закрыть", "Скопировать имя восстановленной базы"}, "Закрыть");
+        if (choice == 1) {
+            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                    new java.awt.datatransfer.StringSelection(database), null);
+            window.notice("Имя восстановленной базы скопировано.");
         }
     }
 
     private JFileChooser picker() {
         JFileChooser picker = new JFileChooser();
-        picker.setFileFilter(new FileNameExtensionFilter("Архив PostgreSQL (*.dump)", "dump"));
+        picker.setFileFilter(new FileNameExtensionFilter("Резервные копии", "dump"));
         return picker;
     }
 

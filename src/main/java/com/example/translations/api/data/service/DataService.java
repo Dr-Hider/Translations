@@ -1,5 +1,7 @@
 package com.example.translations.api.data.service;
 
+import com.example.translations.api.exception.UserMessageException;
+
 import com.example.translations.api.data.dto.Column;
 import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.dto.TableResponse;
@@ -45,20 +47,20 @@ public class DataService {
     public void update(Relation relation, long id, Map<String, Object> fields) {
         Map<String, Object> changes = validate(relation, fields);
         if (!changes.isEmpty() && repository.update(relation, id, changes) == 0) {
-            throw new IllegalStateException("Запись уже удалена.");
+            throw new UserMessageException("Эта запись уже удалена. Обновите список.");
         }
     }
 
     public void delete(Relation relation, long id) {
         validate(relation, Map.of());
         if (repository.delete(relation, id) == 0) {
-            throw new IllegalStateException("Запись уже удалена.");
+            throw new UserMessageException("Эта запись уже удалена. Обновите список.");
         }
     }
 
     private Map<String, Object> validate(Relation relation, Map<String, Object> fields) {
         if (!relation.editable()) {
-            throw new IllegalArgumentException("Этот раздел доступен только для просмотра.");
+            throw new UserMessageException("Этот раздел доступен только для просмотра.");
         }
 
         Map<String, Object> values = new LinkedHashMap<>();

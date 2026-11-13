@@ -1,9 +1,10 @@
 package com.example.translations.desktop;
 
-import com.example.translations.api.data.dto.Column;
 import com.example.translations.api.data.dto.TableResponse;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
+import com.example.translations.api.exception.UserMessageException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -23,7 +24,7 @@ final class RelationPanel extends JPanel {
     private final JButton previous = DesktopStyle.button("Назад", false);
     private final JButton next = DesktopStyle.button("Далее", false);
     private final JLabel pageLabel = DesktopStyle.label(" ", 13, Font.PLAIN, DesktopStyle.MUTED);
-    private List<Column> columns = List.of();
+    private List<String> fields = List.of();
     private List<Map<String, Object>> rows = List.of();
     private boolean more;
     private int page;
@@ -71,9 +72,12 @@ final class RelationPanel extends JPanel {
             Map<String, Object> record = selected();
             if (record != null) {
                 StringBuilder text = new StringBuilder();
-                for (Column column : columns) {
-                    text.append(RecordEditor.label(column.name())).append("  ")
-                            .append(RecordEditor.display(record.get(column.name()))).append('\n');
+                for (String field : fields) {
+                    Object value = RecordPresentation.value(field, record.get(field));
+                    if (value != null) {
+                        text.append(RecordEditor.label(field)).append("  ")
+                                .append(RecordEditor.display(value)).append('\n');
+                    }
                 }
                 Dialogs.showText(window, "Запись · " + relation(), text.toString());
             }
@@ -120,10 +124,10 @@ final class RelationPanel extends JPanel {
     }
 
     private void setModel(TableResponse response) {
-        columns = response.columns();
+        fields = response.columns().isEmpty() ? List.of() : RecordPresentation.fields(relation());
         more = response.rows().size() > DataService.PAGE_SIZE;
         rows = more ? response.rows().subList(0, DataService.PAGE_SIZE) : response.rows();
-        String[] headers = columns.stream().map(column -> RecordEditor.label(column.name())).toArray(String[]::new);
+        String[] headers = fields.stream().map(RecordEditor::label).toArray(String[]::new);
         DefaultTableModel model = new DefaultTableModel(headers, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -131,7 +135,7 @@ final class RelationPanel extends JPanel {
             }
         };
         for (Map<String, Object> row : rows) {
-            model.addRow(columns.stream().map(column -> row.get(column.name())).toArray());
+            model.addRow(fields.stream().map(field -> RecordPresentation.value(field, row.get(field))).toArray());
         }
         table.setModel(model);
         table.setAutoResizeMode(headers.length > 7 ? JTable.AUTO_RESIZE_OFF : JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
@@ -143,7 +147,7 @@ final class RelationPanel extends JPanel {
     }
 
     private void updateButtons() {
-        boolean canEdit = admin && relation().editable() && !columns.isEmpty();
+        boolean canEdit = admin && relation().editable() && !fields.isEmpty();
         add.setEnabled(canEdit);
         edit.setEnabled(canEdit && table.getSelectedRow() >= 0);
         delete.setEnabled(canEdit && table.getSelectedRow() >= 0);
@@ -173,10 +177,17 @@ final class RelationPanel extends JPanel {
         }
         Relation relation = relation();
         long id = id(record);
-        if (JOptionPane.showConfirmDialog(window, "Удалить запись №" + id + " из раздела «" + relation + "»?",
+        String name = RecordPresentation.name(relation, record);
+        String question = name.isBlank() ? "Удалить выбранную запись?" : "Удалить «" + name + "»?";
+        if (JOptionPane.showConfirmDialog(window, question,
                 "Удаление записи", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
             window.run("Удаление…", () -> {
-                service.delete(relation, id);
+                try {
+                    service.delete(relation, id);
+                } catch (DataIntegrityViolationException exception) {
+                    throw new UserMessageException("Эта запись используется в других записях. "
+                            + "Сначала измените или удалите связанные записи.", exception);
+                }
                 return service.getPage(relation, page);
             }, result -> {
                 if (result.rows().isEmpty() && page > 0) {
