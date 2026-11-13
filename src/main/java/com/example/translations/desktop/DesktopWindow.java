@@ -33,17 +33,19 @@ public class DesktopWindow extends JFrame {
             Runnable onClose
     ) {
         super("Бюро переводов");
+        DesktopStyle.install();
         this.session = session;
         this.dataService = dataService;
         this.orderService = orderService;
         this.adminService = adminService;
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        setMinimumSize(new Dimension(920, 590));
-        setSize(1180, 730);
+        setMinimumSize(new Dimension(1110, 650));
+        setSize(1360, 820);
         setLocationRelativeTo(null);
 
         JPanel root = new JPanel(new BorderLayout());
         root.add(content, BorderLayout.CENTER);
+        status.setForeground(DesktopStyle.MUTED);
         status.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
         root.add(status, BorderLayout.SOUTH);
         setContentPane(root);
@@ -61,18 +63,31 @@ public class DesktopWindow extends JFrame {
     }
 
     private void showLogin() {
-        JPanel login = Dialogs.form();
-        login.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder("Вход в бюро переводов"),
-                BorderFactory.createEmptyBorder(12, 16, 12, 16)));
-        JComboBox<String> users = new JComboBox<>(new String[]{DatabaseSession.ADMIN, DatabaseSession.READER});
+        JPanel login = DesktopStyle.surface(new BorderLayout(0, 22));
+        login.setBorder(BorderFactory.createCompoundBorder(login.getBorder(),
+                BorderFactory.createEmptyBorder(28, 30, 30, 30)));
+        login.setPreferredSize(new Dimension(405, 355));
+        JPanel heading = new JPanel();
+        heading.setOpaque(false);
+        heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
+        heading.add(DesktopStyle.label("Вход в систему", 27, Font.BOLD, DesktopStyle.INK));
+        heading.add(Box.createVerticalStrut(6));
+        heading.add(DesktopStyle.label("Выберите профиль и введите пароль.", 14, Font.PLAIN, DesktopStyle.MUTED));
+        login.add(heading, BorderLayout.NORTH);
+
+        JPanel form = new JPanel(new GridLayout(0, 1, 0, 5));
+        form.setOpaque(false);
+        JComboBox<String> users = new JComboBox<>(new String[]{"Администратор", "Сотрудник · только чтение"});
         JPasswordField password = new JPasswordField(23);
-        JButton signIn = new JButton("Войти");
-        Dialogs.field(login, 0, "Пользователь PostgreSQL", users);
-        Dialogs.field(login, 1, "Пароль", password);
-        Dialogs.field(login, 2, "", signIn);
+        JButton signIn = DesktopStyle.button("Войти", true);
+        form.add(DesktopStyle.label("Профиль", 13, Font.BOLD, DesktopStyle.INK));
+        form.add(users);
+        form.add(DesktopStyle.label("Пароль", 13, Font.BOLD, DesktopStyle.INK));
+        form.add(password);
+        login.add(form, BorderLayout.CENTER);
+        login.add(signIn, BorderLayout.SOUTH);
         signIn.addActionListener(event -> {
-            String username = (String) users.getSelectedItem();
+            String username = users.getSelectedIndex() == 0 ? DatabaseSession.ADMIN : DatabaseSession.READER;
             char[] secret = password.getPassword();
             password.setText("");
             run("Вход в систему…", () -> {
@@ -85,59 +100,136 @@ public class DesktopWindow extends JFrame {
             }, result -> showWorkspace());
         });
 
+        JPanel brand = new JPanel(new GridBagLayout());
+        brand.setBackground(DesktopStyle.NAVY);
+        JPanel words = new JPanel();
+        words.setOpaque(false);
+        words.setLayout(new BoxLayout(words, BoxLayout.Y_AXIS));
+        words.add(DesktopStyle.label("Бюро переводов", 36, Font.BOLD, DesktopStyle.WHITE));
+        words.add(Box.createVerticalStrut(10));
+        words.add(DesktopStyle.label("Заказы, сроки и команда", 17, Font.PLAIN, new Color(0xBCCBE4)));
+        brand.add(words);
+
         JPanel center = new JPanel(new GridBagLayout());
         center.add(login);
-        replaceContent(center);
-        status.setText(session.database() + "  ·  " + session.host() + ":" + session.port());
+        JPanel layout = new JPanel(new GridLayout(1, 2));
+        layout.add(brand);
+        layout.add(center);
+        replaceContent(layout);
+        notice(" ");
         getRootPane().setDefaultButton(signIn);
-        password.requestFocusInWindow();
+        SwingUtilities.invokeLater(password::requestFocusInWindow);
     }
 
     private void showWorkspace() {
-        JTabbedPane tabs = new JTabbedPane();
-        RelationPanel tables = new RelationPanel(this, dataService, session.isAdmin(), Relation.ORDERS,
-                Relation.TARGETS, Relation.PARTICIPANTS, Relation.CLIENTS, Relation.LEADS, Relation.TRANSLATORS,
-                Relation.NOTARIES, Relation.LANGUAGES, Relation.TYPES, Relation.FORMATS);
+        boolean admin = session.isAdmin();
+        OrdersPanel orders = new OrdersPanel(this, dataService, orderService, admin);
+        RelationPanel clients = new RelationPanel(this, dataService, admin, Relation.CLIENTS);
+        RelationPanel team = new RelationPanel(this, dataService, admin, Relation.TRANSLATORS,
+                Relation.LEADS, Relation.NOTARIES);
+        RelationPanel catalog = new RelationPanel(this, dataService, admin, Relation.LANGUAGES,
+                Relation.TYPES, Relation.FORMATS);
+        RelationPanel assignments = new RelationPanel(this, dataService, admin, Relation.PARTICIPANTS, Relation.TARGETS);
         RelationPanel reports = new RelationPanel(this, dataService, false, Relation.DETAILS,
                 Relation.STATUSES, Relation.OVERDUE, Relation.WORKLOAD, Relation.TARGET_REPORT);
-        tabs.addTab("Данные", tables);
-        tabs.addTab("Представления", reports);
-        if (session.isAdmin()) {
-            tabs.addTab("Операции с заказами", new OrderPanel(this, orderService));
-            tabs.addTab("Администрирование", new AdminPanel(this, adminService, dataService));
+
+        JPanel sidebar = new JPanel(new BorderLayout());
+        sidebar.setBackground(DesktopStyle.NAVY);
+        sidebar.setPreferredSize(new Dimension(207, 1));
+        sidebar.setBorder(BorderFactory.createEmptyBorder(24, 15, 16, 15));
+        JPanel menu = new JPanel();
+        menu.setOpaque(false);
+        menu.setLayout(new BoxLayout(menu, BoxLayout.Y_AXIS));
+        JLabel name = DesktopStyle.label("Бюро переводов", 19, Font.BOLD, DesktopStyle.WHITE);
+        name.setAlignmentX(Component.LEFT_ALIGNMENT);
+        menu.add(name);
+        menu.add(Box.createVerticalStrut(26));
+        sidebar.add(menu, BorderLayout.NORTH);
+
+        JLabel profile = DesktopStyle.label(admin ? "Администратор" : "Сотрудник · чтение",
+                13, Font.BOLD, new Color(0xCCD9EE));
+        JPanel account = new JPanel(new GridLayout(0, 1, 0, 7));
+        account.setOpaque(false);
+        account.add(profile);
+        JButton accountButton = navigationButton("Мой профиль");
+        accountButton.addActionListener(event -> {
+            JPopupMenu options = new JPopupMenu();
+            JMenuItem password = new JMenuItem("Сменить пароль");
+            password.addActionListener(action -> changePassword());
+            JMenuItem logout = new JMenuItem("Выйти");
+            logout.addActionListener(action -> {
+                session.logout();
+                showLogin();
+            });
+            options.add(password);
+            options.add(logout);
+            options.show(accountButton, 0, -options.getPreferredSize().height);
+        });
+        account.add(accountButton);
+        sidebar.add(account, BorderLayout.SOUTH);
+
+        JPanel workspace = new JPanel(new BorderLayout(0, 18));
+        workspace.setBorder(BorderFactory.createEmptyBorder(20, 22, 8, 22));
+        JLabel title = DesktopStyle.label("", 29, Font.BOLD, DesktopStyle.INK);
+        workspace.add(title, BorderLayout.NORTH);
+        JPanel pages = new JPanel(new CardLayout());
+        workspace.add(pages, BorderLayout.CENTER);
+        ButtonGroup selected = new ButtonGroup();
+        addPage(menu, pages, selected, title, "Заказы", orders, orders::reload);
+        addPage(menu, pages, selected, title, "Заказчики", clients, clients::reload);
+        addPage(menu, pages, selected, title, "Команда", team, team::reload);
+        addPage(menu, pages, selected, title, "Справочники", catalog, catalog::reload);
+        addPage(menu, pages, selected, title, "Назначения", assignments, assignments::reload);
+        addPage(menu, pages, selected, title, "Отчёты", reports, reports::reload);
+        if (admin) {
+            menu.add(Box.createVerticalStrut(15));
+            AdminPanel administration = new AdminPanel(this, adminService, dataService);
+            addPage(menu, pages, selected, title, "Администрирование", administration, administration::refreshAudit);
         }
-        tabs.addChangeListener(event -> {
-            if (tabs.getSelectedComponent() instanceof RelationPanel relation) {
-                relation.reload();
-            } else if (tabs.getSelectedComponent() instanceof AdminPanel administration) {
-                administration.refreshAudit();
-            }
-        });
 
-        JLabel user = new JLabel(session.username() + "  ·  "
-                + (session.isAdmin() ? "Администратор" : "Только чтение"));
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        JButton changePassword = new JButton("Сменить пароль");
-        changePassword.addActionListener(event -> changePassword());
-        JButton logout = new JButton("Выйти");
-        logout.addActionListener(event -> {
-            session.logout();
-            showLogin();
-        });
-        actions.add(changePassword);
-        actions.add(logout);
-
-        JPanel header = new JPanel(new BorderLayout());
-        header.setBorder(BorderFactory.createEmptyBorder(12, 14, 10, 14));
-        header.add(user, BorderLayout.WEST);
-        header.add(actions, BorderLayout.EAST);
-
-        JPanel workspace = new JPanel(new BorderLayout());
-        workspace.add(header, BorderLayout.NORTH);
-        workspace.add(tabs, BorderLayout.CENTER);
-        replaceContent(workspace);
+        JPanel layout = new JPanel(new BorderLayout());
+        layout.add(sidebar, BorderLayout.WEST);
+        layout.add(workspace, BorderLayout.CENTER);
+        replaceContent(layout);
         getRootPane().setDefaultButton(null);
-        tables.reload();
+        selected.getElements().nextElement().doClick();
+    }
+
+    private void addPage(JPanel menu, JPanel pages, ButtonGroup group, JLabel title,
+                         String name, JComponent content, Runnable refresh) {
+        JToggleButton button = new JToggleButton(name);
+        styleNavigation(button);
+        group.add(button);
+        menu.add(button);
+        menu.add(Box.createVerticalStrut(5));
+        pages.add(content, name);
+        button.addActionListener(event -> {
+            title.setText(name);
+            ((CardLayout) pages.getLayout()).show(pages, name);
+            refresh.run();
+        });
+    }
+
+    private JButton navigationButton(String label) {
+        JButton button = new JButton(label);
+        styleNavigation(button);
+        return button;
+    }
+
+    private void styleNavigation(AbstractButton button) {
+        button.setBorder(BorderFactory.createEmptyBorder(10, 11, 10, 9));
+        button.setHorizontalAlignment(SwingConstants.LEFT);
+        button.setAlignmentX(Component.LEFT_ALIGNMENT);
+        button.setMaximumSize(new Dimension(Integer.MAX_VALUE, 40));
+        button.setForeground(new Color(0xEDF3FF));
+        button.setFont(DesktopStyle.font(14, Font.BOLD));
+        button.setContentAreaFilled(false);
+        button.setOpaque(true);
+        button.setBackground(DesktopStyle.NAVY);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.getModel().addChangeListener(event -> button.setBackground(
+                button.isSelected() ? new Color(0x304C7C)
+                        : button.getModel().isRollover() ? new Color(0x243B60) : DesktopStyle.NAVY));
     }
 
     private void changePassword() {

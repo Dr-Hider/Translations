@@ -1,6 +1,7 @@
 package com.example.translations.api.data.service;
 
 import com.example.translations.api.data.dto.Column;
+import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.dto.TableResponse;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.repository.DataRepository;
@@ -23,6 +24,18 @@ public class DataService {
     public TableResponse getPage(Relation relation, int page) {
         List<Column> columns = repository.getColumns(relation);
         return new TableResponse(columns, repository.getPage(relation, PAGE_SIZE + 1, (long) page * PAGE_SIZE));
+    }
+
+    public Map<String, Object> getRecord(Relation relation, long id) {
+        return repository.getRecord(relation, id);
+    }
+
+    public List<Column> getColumns(Relation relation) {
+        return repository.getColumns(relation);
+    }
+
+    public List<RecordOption> getOptions(Relation relation) {
+        return repository.getOptions(relation);
     }
 
     public long create(Relation relation, Map<String, Object> fields) {

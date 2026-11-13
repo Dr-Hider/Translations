@@ -6,7 +6,6 @@ import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.util.List;
@@ -18,13 +17,12 @@ final class RelationPanel extends JPanel {
     private final boolean admin;
     private final JComboBox<Relation> relations;
     private final JTable table = new JTable();
-    private final JButton add = new JButton("Добавить");
-    private final JButton edit = new JButton("Изменить");
-    private final JButton delete = new JButton("Удалить");
-    private final JButton previous = new JButton("Назад");
-    private final JButton next = new JButton("Далее");
-    private final JLabel pageLabel = new JLabel();
-    private final JLabel name = new JLabel();
+    private final JButton add = DesktopStyle.button("+ Добавить", true);
+    private final JButton edit = DesktopStyle.button("Изменить", false);
+    private final JButton delete = DesktopStyle.button("Удалить", false);
+    private final JButton previous = DesktopStyle.button("Назад", false);
+    private final JButton next = DesktopStyle.button("Далее", false);
+    private final JLabel pageLabel = DesktopStyle.label(" ", 13, Font.PLAIN, DesktopStyle.MUTED);
     private List<Column> columns = List.of();
     private List<Map<String, Object>> rows = List.of();
     private boolean more;
@@ -37,11 +35,12 @@ final class RelationPanel extends JPanel {
         this.admin = admin;
         this.relations = new JComboBox<>(choices);
 
-        setBorder(BorderFactory.createEmptyBorder(10, 12, 8, 12));
-        JButton reload = new JButton("Обновить");
-        JButton details = new JButton("Открыть запись");
+        JButton reload = DesktopStyle.button("Обновить", false);
+        JButton details = DesktopStyle.button("Открыть", false);
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
-        controls.add(relations);
+        if (choices.length > 1) {
+            controls.add(relations);
+        }
         controls.add(reload);
         controls.add(details);
         if (admin) {
@@ -49,21 +48,12 @@ final class RelationPanel extends JPanel {
             controls.add(edit);
             controls.add(delete);
         }
-        name.setForeground(UIManager.getColor("Label.disabledForeground"));
-        controls.add(name);
         add(controls, BorderLayout.NORTH);
 
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
-        table.setRowHeight(25);
-        table.setFillsViewportHeight(true);
-        table.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
-            @Override
-            protected void setValue(Object value) {
-                setText(value == null ? "—" : RecordEditor.display(value));
-            }
-        });
-        add(new JScrollPane(table), BorderLayout.CENTER);
+        DesktopStyle.table(table);
+        table.setDefaultRenderer(Object.class, DesktopStyle.cells());
+        add(DesktopStyle.scroll(table), BorderLayout.CENTER);
 
         JPanel paging = new JPanel(new FlowLayout(FlowLayout.RIGHT, 7, 0));
         paging.add(previous);
@@ -144,11 +134,11 @@ final class RelationPanel extends JPanel {
             model.addRow(columns.stream().map(column -> row.get(column.name())).toArray());
         }
         table.setModel(model);
+        table.setAutoResizeMode(headers.length > 7 ? JTable.AUTO_RESIZE_OFF : JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
         for (int i = 0; i < headers.length; i++) {
-            table.getColumnModel().getColumn(i).setPreferredWidth(Math.max(104, headers[i].length() * 8 + 24));
+            table.getColumnModel().getColumn(i).setPreferredWidth(Math.max(125, headers[i].length() * 9 + 28));
         }
-        name.setText(relation().qualifiedName());
-        pageLabel.setText("Страница " + (page + 1));
+        pageLabel.setText(rows.isEmpty() ? "Нет записей" : "Страница " + (page + 1) + " · " + rows.size() + " записей");
         updateButtons();
     }
 
@@ -172,24 +162,8 @@ final class RelationPanel extends JPanel {
 
     private void edit(Map<String, Object> record) {
         Relation relation = relation();
-        Map<String, Object> changes = RecordEditor.edit(window, relation, columns, record);
-        if (changes == null || record != null && changes.isEmpty()) {
-            return;
-        }
-        window.run("Сохранение…", () -> {
-            if (record == null) {
-                service.create(relation, changes);
-            } else {
-                service.update(relation, id(record), changes);
-            }
-            return service.getPage(relation, record == null ? 0 : page);
-        }, result -> {
-            if (record == null) {
-                page = 0;
-            }
-            setModel(result);
-            window.notice("Запись сохранена.");
-        });
+        RecordEditor.open(window, service, relation, record == null ? null : id(record),
+                saved -> load(record == null ? 0 : page));
     }
 
     private void delete() {

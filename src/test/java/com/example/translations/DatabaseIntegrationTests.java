@@ -3,6 +3,7 @@ package com.example.translations;
 import com.example.translations.api.admin.service.AdminService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
+import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
 import org.junit.jupiter.api.Test;
@@ -58,6 +59,11 @@ class DatabaseIntegrationTests {
             ));
 
             long id = order;
+            var page = orders.getPage(Long.toString(id), OrderFilter.WAITING, 0);
+            assertTrue(page.orders().stream().anyMatch(item -> item.id() == id && item.difficult()));
+            assertTrue(orders.getPage(Long.toString(id), OrderFilter.COMPLETED, 0)
+                    .orders().stream().noneMatch(item -> item.id() == id));
+            assertTrue(data.getOptions(Relation.ORDERS).stream().anyMatch(option -> option.id() == id));
             assertEquals(Boolean.TRUE, jdbc.queryForObject(
                     "SELECT is_difficult FROM translation_orders WHERE order_id = ?", Boolean.class, id));
             assertThrows(DataAccessException.class, () -> data.update(Relation.ORDERS, id,
@@ -78,6 +84,10 @@ class DatabaseIntegrationTests {
             orders.transfer(id, translators.get(0), translators.get(2));
             assertEquals(translators.subList(1, 3), participants(id));
             orders.complete(id);
+            assertTrue(orders.getPage(Long.toString(id), OrderFilter.COMPLETED, 0)
+                    .orders().stream().anyMatch(item -> item.id() == id));
+            assertEquals(translators.subList(1, 3).stream().sorted().toList(),
+                    orders.getParticipants(id).stream().map(option -> option.id()).sorted().toList());
             assertNotNull(jdbc.queryForObject("SELECT real_end_date FROM translation_orders WHERE order_id = ?",
                     Timestamp.class, id));
             assertTrue(jdbc.queryForObject("""

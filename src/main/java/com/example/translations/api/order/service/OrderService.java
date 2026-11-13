@@ -1,17 +1,36 @@
 package com.example.translations.api.order.service;
 
+import com.example.translations.api.data.dto.RecordOption;
+import com.example.translations.api.order.dto.OrderFilter;
+import com.example.translations.api.order.dto.OrderPage;
 import com.example.translations.api.order.repository.OrderRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 @Service
 public class OrderService {
+    public static final int PAGE_SIZE = 30;
+
     private final OrderRepository repository;
 
     public OrderService(OrderRepository repository) {
         this.repository = repository;
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public OrderPage getPage(String search, OrderFilter filter, int page) {
+        return repository.getPage(search.strip(), filter, PAGE_SIZE + 1, (long) page * PAGE_SIZE);
+    }
+
+    public List<RecordOption> getParticipants(long orderId) {
+        return repository.getParticipants(orderId);
+    }
+
+    public List<Long> getTargetLanguageIds(long orderId) {
+        return repository.getTargetLanguageIds(orderId);
     }
 
     @Transactional

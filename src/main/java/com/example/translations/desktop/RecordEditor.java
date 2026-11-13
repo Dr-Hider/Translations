@@ -1,7 +1,9 @@
 package com.example.translations.desktop;
 
 import com.example.translations.api.data.dto.Column;
+import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.entity.Relation;
+import com.example.translations.api.data.service.DataService;
 
 import javax.swing.*;
 import java.awt.*;
@@ -9,11 +11,26 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 final class RecordEditor {
+    private static final Map<String, Relation> REFERENCES = Map.ofEntries(
+            Map.entry("client_id", Relation.CLIENTS), Map.entry("lead_id", Relation.LEADS),
+            Map.entry("notary_id", Relation.NOTARIES), Map.entry("translation_type_id", Relation.TYPES),
+            Map.entry("original_language_id", Relation.LANGUAGES), Map.entry("language_id", Relation.LANGUAGES),
+            Map.entry("input_format_id", Relation.FORMATS), Map.entry("output_format_id", Relation.FORMATS),
+            Map.entry("order_id", Relation.ORDERS), Map.entry("translator_id", Relation.TRANSLATORS)
+    );
+    private static final Map<String, String> REFERENCE_LABELS = Map.ofEntries(
+            Map.entry("client_id", "Заказчик"), Map.entry("lead_id", "Руководитель"),
+            Map.entry("notary_id", "Нотариус"), Map.entry("translation_type_id", "Вид перевода"),
+            Map.entry("original_language_id", "Язык оригинала"), Map.entry("language_id", "Язык перевода"),
+            Map.entry("input_format_id", "Входной формат"), Map.entry("output_format_id", "Выходной формат"),
+            Map.entry("order_id", "Заказ"), Map.entry("translator_id", "Переводчик")
+    );
     private static final Map<String, String> LABELS = Map.ofEntries(
             Map.entry("client_id", "ID заказчика"), Map.entry("lead_id", "ID руководителя"),
             Map.entry("notary_id", "ID нотариуса"), Map.entry("translator_id", "ID переводчика"),
@@ -39,7 +56,16 @@ final class RecordEditor {
             Map.entry("completed_orders", "Завершено"), Map.entry("active_orders", "В работе"),
             Map.entry("overdue_orders", "Просрочено"), Map.entry("total_words", "Всего слов"),
             Map.entry("active_words", "Слов в работе"), Map.entry("total_order_value", "Общая стоимость"),
-            Map.entry("overdue_duration", "Длительность просрочки")
+            Map.entry("overdue_duration", "Длительность просрочки"),
+            Map.entry("event_id", "Событие"), Map.entry("happened_at", "Время"),
+            Map.entry("txid", "Транзакция"), Map.entry("username", "Пользователь"),
+            Map.entry("actor_role", "Роль"), Map.entry("application_name", "Приложение"),
+            Map.entry("client_address", "Адрес подключения"), Map.entry("schema_name", "Схема"),
+            Map.entry("table_name", "Таблица"), Map.entry("operation", "Действие"),
+            Map.entry("old_row", "До изменения"), Map.entry("new_row", "После изменения"),
+            Map.entry("command_tag", "Команда"), Map.entry("object_type", "Тип объекта"),
+            Map.entry("object_identity", "Объект"), Map.entry("event_kind", "Тип события"),
+            Map.entry("query_text", "Запрос")
     );
 
     private RecordEditor() {
@@ -53,14 +79,51 @@ final class RecordEditor {
         if (value instanceof Boolean flag) {
             return flag ? "Да" : "Нет";
         }
+        if (value instanceof Timestamp date) {
+            return DesktopStyle.date(date.toLocalDateTime());
+        }
         return value == null ? "" : value.toString();
     }
 
-    static Map<String, Object> edit(Component parent, Relation relation, List<Column> columns, Map<String, Object> row) {
+    private static String inputValue(Object value) {
+        if (value instanceof Timestamp date) {
+            return date.toLocalDateTime().toString().replace('T', ' ');
+        }
+        return display(value);
+    }
+
+    static void open(DesktopWindow window, DataService service, Relation relation, Long id,
+                     java.util.function.LongConsumer saved) {
+        window.run("Подготовка формы…", () -> {
+            List<Column> columns = service.getColumns(relation);
+            Map<Relation, List<RecordOption>> options = new EnumMap<>(Relation.class);
+            for (Column column : columns) {
+                Relation reference = REFERENCES.get(column.name());
+                if (!column.name().equals(relation.key()) && reference != null) {
+                    options.computeIfAbsent(reference, service::getOptions);
+                }
+            }
+            return new FormData(columns, options, id == null ? null : service.getRecord(relation, id));
+        }, form -> {
+            Map<String, Object> values = edit(window, relation, form);
+            if (values != null && (id == null || !values.isEmpty())) {
+                window.run("Сохранение…", () -> {
+                    if (id == null) {
+                        return service.create(relation, values);
+                    }
+                    service.update(relation, id, values);
+                    return id;
+                }, saved::accept);
+            }
+        });
+    }
+
+    private static Map<String, Object> edit(Component parent, Relation relation, FormData data) {
         JPanel form = Dialogs.form();
+        Map<String, Object> row = data.row();
         Map<Column, JComponent> editors = new LinkedHashMap<>();
         int index = 0;
-        for (Column column : columns) {
+        for (Column column : data.columns()) {
             if (column.name().equals(relation.key())) {
                 continue;
             }
@@ -70,15 +133,26 @@ final class RecordEditor {
                 JCheckBox checkbox = new JCheckBox();
                 checkbox.setSelected(Boolean.TRUE.equals(initial));
                 input = checkbox;
+            } else if (REFERENCES.containsKey(column.name())) {
+                JComboBox<RecordOption> choices = new JComboBox<>();
+                choices.setPrototypeDisplayValue(new RecordOption(null, "Выберите запись из справочника"));
+                choices.addItem(new RecordOption(null, column.nullable() ? "Не указано" : "Выберите…"));
+                for (RecordOption option : data.options().get(REFERENCES.get(column.name()))) {
+                    choices.addItem(option);
+                    if (initial instanceof Number number && option.id() == number.longValue()) {
+                        choices.setSelectedItem(option);
+                    }
+                }
+                input = choices;
             } else {
-                JTextField field = new JTextField(display(initial), 27);
+                JTextField field = new JTextField(inputValue(initial), 27);
                 if ("timestamp without time zone".equals(column.type())) {
                     field.setToolTipText("ГГГГ-ММ-ДД ЧЧ:ММ[:СС]");
                 }
                 input = field;
             }
             editors.put(column, input);
-            String label = label(column.name());
+            String label = fieldLabel(column.name());
             if (!column.nullable() && column.defaultValue() == null && !"boolean".equals(column.type())) {
                 label += " *";
             }
@@ -88,16 +162,21 @@ final class RecordEditor {
         JPanel dialog = new JPanel(new BorderLayout(0, 6));
         JScrollPane scroll = new JScrollPane(form);
         scroll.setBorder(null);
-        scroll.setPreferredSize(new Dimension(500, Math.min(form.getPreferredSize().height + 8, 480)));
+        scroll.setPreferredSize(new Dimension(Math.max(550, form.getPreferredSize().width + 26),
+                Math.min(form.getPreferredSize().height + 8, 510)));
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
         dialog.add(scroll, BorderLayout.CENTER);
         if (relation == Relation.ORDERS) {
-            dialog.add(new JLabel("Даты: ГГГГ-ММ-ДД ЧЧ:ММ[:СС]. Пустая дата запроса при создании — текущее время."),
+            dialog.add(new JLabel("Дата и время · ГГГГ-ММ-ДД ЧЧ:ММ. Дата запроса по умолчанию — сегодня."),
                     BorderLayout.SOUTH);
         }
-        String title = (row == null ? "Новая запись · " : "Изменение · ") + relation;
+        String title = relation == Relation.ORDERS
+                ? row == null ? "Новый заказ" : "Заказ № " + row.get(relation.key()) + " · редактирование"
+                : (row == null ? "Новая запись · " : "Изменение · ") + relation;
 
-        while (JOptionPane.showConfirmDialog(parent, dialog, title, JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        while (JOptionPane.showOptionDialog(parent, dialog, title, JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE, null, new String[]{"Сохранить", "Отмена"}, "Сохранить") == 0) {
             try {
                 return read(editors, row);
             } catch (IllegalArgumentException exception) {
@@ -111,6 +190,17 @@ final class RecordEditor {
         Map<String, Object> values = new LinkedHashMap<>();
         editors.forEach((column, editor) -> {
             Object oldValue = row == null ? null : row.get(column.name());
+            if (editor instanceof JComboBox<?> choices) {
+                RecordOption option = (RecordOption) choices.getSelectedItem();
+                Long value = option.id();
+                if (value == null && !column.nullable()) {
+                    throw new IllegalArgumentException("Выберите значение для поля «" + fieldLabel(column.name()) + "».");
+                }
+                if (row == null || !Objects.equals(oldValue, value)) {
+                    values.put(column.name(), value);
+                }
+                return;
+            }
             if (editor instanceof JCheckBox checkbox) {
                 if (row == null || !Objects.equals(oldValue, checkbox.isSelected())) {
                     values.put(column.name(), checkbox.isSelected());
@@ -119,7 +209,7 @@ final class RecordEditor {
             }
 
             String text = ((JTextField) editor).getText().strip();
-            if (row != null && text.equals(display(oldValue))) {
+            if (row != null && text.equals(inputValue(oldValue))) {
                 return;
             }
             if (text.isEmpty()) {
@@ -145,5 +235,12 @@ final class RecordEditor {
             }
         });
         return values;
+    }
+
+    private static String fieldLabel(String name) {
+        return REFERENCE_LABELS.getOrDefault(name, label(name));
+    }
+
+    private record FormData(List<Column> columns, Map<Relation, List<RecordOption>> options, Map<String, Object> row) {
     }
 }

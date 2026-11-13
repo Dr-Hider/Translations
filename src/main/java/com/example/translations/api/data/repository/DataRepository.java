@@ -1,6 +1,7 @@
 package com.example.translations.api.data.repository;
 
 import com.example.translations.api.data.dto.Column;
+import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.entity.Relation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -36,6 +37,28 @@ public class DataRepository {
         }
         return jdbc.queryForList("SELECT * FROM " + relation.qualifiedName()
                 + " ORDER BY " + order + " LIMIT ? OFFSET ?", limit, offset);
+    }
+
+    public Map<String, Object> getRecord(Relation relation, long id) {
+        return jdbc.queryForMap("SELECT * FROM " + relation.qualifiedName()
+                + " WHERE " + identifier(relation.key()) + " = ?", id);
+    }
+
+    public List<RecordOption> getOptions(Relation relation) {
+        String label = switch (relation) {
+            case CLIENTS -> "coalesce(nullif(company_name, ''), nullif(concat_ws(' ', last_name, first_name, middle_name), ''), 'Заказчик №' || client_id)";
+            case LEADS, TRANSLATORS, NOTARIES -> "concat_ws(' ', last_name, first_name, middle_name)";
+            case LANGUAGES -> "language_name";
+            case TYPES -> "type_name";
+            case FORMATS -> "format_name";
+            case ORDERS -> "'№' || order_id || ' · ' || coalesce(nullif(client_name, ''), 'Заказчик')";
+            default -> throw new IllegalArgumentException("Для этого раздела выбор записи недоступен.");
+        };
+        String table = relation == Relation.ORDERS ? Relation.DETAILS.qualifiedName() : relation.qualifiedName();
+        String key = identifier(relation.key());
+        String order = relation == Relation.ORDERS ? key + " DESC" : "2, " + key;
+        return jdbc.query("SELECT " + key + ", " + label + " FROM " + table + " ORDER BY " + order,
+                (row, index) -> new RecordOption(row.getLong(1), row.getString(2)));
     }
 
     public long create(Relation relation, Map<String, Object> fields) {

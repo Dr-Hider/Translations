@@ -25,8 +25,8 @@ final class AdminPanel extends JPanel {
 
         audit = new RelationPanel(window, dataService, false, Relation.DML, Relation.DDL);
         JPanel logs = new JPanel(new BorderLayout());
-        logs.add(actions("Аудит DML заполняется при изменении данных. Для аудита DDL создайте тестовый объект.",
-                button("Демонстрация DDL", () -> window.run("Проверка аудита DDL…", () -> {
+        logs.add(actions("Журнал изменений записей и структуры базы.",
+                button("Проверить журнал структуры", () -> window.run("Проверка журнала…", () -> {
                     service.demonstrateDdl();
                     return null;
                 }, result -> audit.showRelation(Relation.DDL)))), BorderLayout.NORTH);
@@ -119,7 +119,7 @@ final class AdminPanel extends JPanel {
     }
 
     private JButton button(String label, Runnable click) {
-        JButton button = new JButton(label);
+        JButton button = DesktopStyle.button(label, false);
         button.addActionListener(event -> click.run());
         return button;
     }
