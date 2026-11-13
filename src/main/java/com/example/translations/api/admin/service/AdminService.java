@@ -48,8 +48,8 @@ public class AdminService {
         Path temporary = Files.createTempFile(destination.getParent(), "translations_", ".partial");
         try {
             List<String> arguments = postgresCommand("pg_dump", session.username(), session.database());
-            arguments.addAll(List.of("--format=custom", "--no-publications", "--no-subscriptions", "--file",
-                    temporary.toString()));
+            arguments.addAll(List.of("--format=custom", "--no-publications", "--no-subscriptions",
+                    "--exclude-table-data=replication_management.replicas", "--file", temporary.toString()));
             run(arguments, postgresEnvironment(session.passwordForBackup()));
             Files.move(temporary, destination);
         } finally {

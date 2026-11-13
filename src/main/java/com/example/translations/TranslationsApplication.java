@@ -1,6 +1,7 @@
 package com.example.translations;
 
 import com.example.translations.api.admin.service.AdminService;
+import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
@@ -40,7 +41,8 @@ public class TranslationsApplication {
                 // Swing already has a default look and feel.
             }
             DesktopWindow window = new DesktopWindow(session, context.getBean(DataService.class),
-                    context.getBean(OrderService.class), context.getBean(AdminService.class), context::close);
+                    context.getBean(OrderService.class), context.getBean(AdminService.class),
+                    context.getBean(ReplicaService.class), context::close);
             window.setVisible(true);
         });
     }

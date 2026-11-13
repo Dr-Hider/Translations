@@ -1,6 +1,7 @@
 package com.example.translations.desktop;
 
 import com.example.translations.api.admin.service.AdminService;
+import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.security.UserProfile;
@@ -18,8 +19,9 @@ final class AdminPanel extends JPanel {
     private final AdminService service;
     private final JTabbedPane tools = new JTabbedPane();
     private final RelationPanel audit;
+    private final ReplicaPanel replicas;
 
-    AdminPanel(DesktopWindow window, AdminService service, DataService dataService) {
+    AdminPanel(DesktopWindow window, AdminService service, DataService dataService, ReplicaService replicaService) {
         super(new BorderLayout());
         this.window = window;
         this.service = service;
@@ -36,9 +38,8 @@ final class AdminPanel extends JPanel {
         tools.addTab("Журнал изменений", logs);
         tools.addTab("Резервные копии", actions("Восстановленные данные сохраняются отдельно от рабочих.",
                 button("Создать копию", this::backup), button("Восстановить из копии", this::restore)));
-        tools.addTab("Обмен данными", actions("Автоматическая передача данных между серверами.",
-                button("Проверить состояние", () -> window.run("Проверка обмена данными…", service::replicationStatus,
-                        status -> Dialogs.showText(window, "Обмен данными", status)))));
+        replicas = new ReplicaPanel(window, service, replicaService);
+        tools.addTab("Обмен данными", replicas);
         tools.addTab("Расписание копирования", actions("Еженедельное резервное копирование.",
                 button("Показать расписание", () -> window.run("Загрузка расписания…",
                         "Расписание недоступно. Проверьте, настроено ли копирование в планировщике Windows.",
@@ -59,6 +60,8 @@ final class AdminPanel extends JPanel {
     void refreshAudit() {
         if (tools.getSelectedIndex() == 0) {
             audit.reload();
+        } else if (tools.getSelectedComponent() == replicas) {
+            replicas.reload();
         }
     }
 
