@@ -14,7 +14,9 @@ import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 final class OrdersPanel extends JPanel {
@@ -280,7 +282,7 @@ final class OrdersPanel extends JPanel {
                 boolean open = !"Завершён".equals(order.status());
                 if (open) {
                     addAction(card, "Назначить переводчиков", true, () -> assign(order));
-                    addAction(card, "Добавить язык", false, () -> addLanguage(order));
+                    addAction(card, "Назначить языки", false, () -> assignLanguages(order));
                 }
                 boolean canDelete = profile.canDelete(Relation.ORDERS);
                 if (open || canDelete) {
@@ -289,7 +291,6 @@ final class OrdersPanel extends JPanel {
                     more.addActionListener(event -> {
                         JPopupMenu menu = new JPopupMenu();
                         if (open) {
-                            menu.add(menuItem("Передать заказ", () -> transfer(order)));
                             menu.add(menuItem("Завершить заказ", () -> complete(order)));
                         }
                         if (canDelete) {
@@ -404,95 +405,61 @@ final class OrdersPanel extends JPanel {
     }
 
     private void assign(OrderSummary order) {
-        window.run("Загрузка переводчиков…", () -> {
-            List<Long> assigned = orders.getParticipants(order.id()).stream().map(RecordOption::id).toList();
-            return data.getOptions(Relation.TRANSLATORS).stream().filter(option -> !assigned.contains(option.id()))
-                    .toList();
-        }, options -> {
-            if (options.isEmpty()) {
-                window.notice("Все переводчики уже назначены на этот заказ.");
-                return;
-            }
-            JPanel form = Dialogs.form();
-            JPanel choices = new JPanel();
-            choices.setLayout(new BoxLayout(choices, BoxLayout.Y_AXIS));
-            List<JCheckBox> boxes = options.stream().map(option -> new JCheckBox(option.label())).toList();
-            boxes.forEach(choices::add);
-            JScrollPane scroll = DesktopStyle.scroll(choices);
-            scroll.setPreferredSize(new Dimension(320, Math.min(230, Math.max(80, choices.getPreferredSize().height + 12))));
-            Dialogs.field(form, 0, "Переводчики", scroll);
-            if (confirm(form, "Назначить переводчиков · заказ № " + order.id(), "Назначить")) {
-                List<Long> ids = java.util.stream.IntStream.range(0, options.size())
-                        .filter(i -> boxes.get(i).isSelected()).mapToObj(i -> options.get(i).id()).toList();
-                if (ids.isEmpty()) {
-                    window.notice("Выберите хотя бы одного переводчика.");
-                } else {
-                    change(order, "Назначение переводчиков…", () -> {
-                        if (ids.size() == 1) {
-                            orders.addTranslator(order.id(), ids.getFirst());
-                        } else {
-                            orders.assignTranslators(order.id(), ids);
-                        }
-                    });
-                }
-            }
-        });
+        window.run("Загрузка переводчиков…", () -> new AssignmentOptions(
+                data.getOptions(Relation.TRANSLATORS),
+                Set.copyOf(orders.getParticipants(order.id()).stream().map(RecordOption::id).toList())),
+                options -> chooseAssignments("Назначить переводчиков", order, options,
+                        selected -> orders.updateTranslators(order.id(), options.assigned(), selected)));
     }
 
-    private void addLanguage(OrderSummary order) {
+    private void assignLanguages(OrderSummary order) {
         window.run("Загрузка языков…", () -> {
             long original = ((Number) data.getRecord(Relation.ORDERS, order.id()).get("original_language_id")).longValue();
-            List<Long> targets = orders.getTargetLanguageIds(order.id());
-            return data.getOptions(Relation.LANGUAGES).stream()
-                    .filter(option -> option.id() != original && !targets.contains(option.id())).toList();
-        }, options ->
-                choose("Добавить язык · заказ № " + order.id(), "Язык перевода", options,
-                        option -> change(order, "Добавление языка…", () -> orders.addLanguage(order.id(), option.id()))));
+            Set<Long> assigned = Set.copyOf(orders.getTargetLanguageIds(order.id()));
+            List<RecordOption> available = data.getOptions(Relation.LANGUAGES).stream()
+                    .filter(option -> option.id() != original).toList();
+            return new AssignmentOptions(available, assigned);
+        }, options -> chooseAssignments("Назначить языки", order, options,
+                selected -> orders.updateLanguages(order.id(), options.assigned(), selected)));
     }
 
-    private void transfer(OrderSummary order) {
-        window.run("Загрузка переводчиков…", () -> new TransferOptions(orders.getParticipants(order.id()),
-                data.getOptions(Relation.TRANSLATORS)), options -> {
-            if (options.current().isEmpty()) {
-                window.notice("Сначала назначьте переводчика на этот заказ.");
-                return;
-            }
-            List<Long> current = options.current().stream().map(RecordOption::id).toList();
-            List<RecordOption> replacements = options.all().stream().filter(option -> !current.contains(option.id())).toList();
-            if (replacements.isEmpty()) {
-                window.notice("Нет свободного переводчика для замены.");
-                return;
-            }
-            JComboBox<RecordOption> from = choices(options.current());
-            JComboBox<RecordOption> to = choices(replacements);
-            JPanel form = Dialogs.form();
-            Dialogs.field(form, 0, "Текущий переводчик", from);
-            Dialogs.field(form, 1, "Новый переводчик", to);
-            if (confirm(form, "Передать заказ № " + order.id(), "Передать")) {
-                RecordOption original = (RecordOption) from.getSelectedItem();
-                RecordOption replacement = (RecordOption) to.getSelectedItem();
-                change(order, "Передача заказа…", () -> orders.transfer(order.id(), original.id(), replacement.id()));
-            }
-        });
-    }
-
-    private void choose(String title, String field, List<RecordOption> options, Consumer<RecordOption> callback) {
-        if (options.isEmpty()) {
-            window.notice("Все доступные языки уже указаны для этого заказа.");
+    private void chooseAssignments(String title, OrderSummary order, AssignmentOptions options,
+                                   Consumer<Set<Long>> save) {
+        if (options.available().isEmpty()) {
+            window.notice("В справочнике нет подходящих записей.");
             return;
         }
-        JComboBox<RecordOption> choices = choices(options);
-        JPanel form = Dialogs.form();
-        Dialogs.field(form, 0, field, choices);
-        if (confirm(form, title, "Добавить")) {
-            callback.accept((RecordOption) choices.getSelectedItem());
-        }
-    }
 
-    private JComboBox<RecordOption> choices(List<RecordOption> options) {
-        JComboBox<RecordOption> box = new JComboBox<>(options.toArray(RecordOption[]::new));
-        box.setPrototypeDisplayValue(new RecordOption(null, "Выберите запись из справочника"));
-        return box;
+        JPanel content = new JPanel(new BorderLayout(0, 8));
+        content.add(new JLabel("Отметьте нужные пункты. Снимите отметку, чтобы убрать назначение."), BorderLayout.NORTH);
+        JPanel choices = new JPanel();
+        choices.setLayout(new BoxLayout(choices, BoxLayout.Y_AXIS));
+        choices.setBackground(DesktopStyle.WHITE);
+        choices.setBorder(BorderFactory.createEmptyBorder(5, 8, 5, 8));
+
+        Set<Long> selected = new LinkedHashSet<>(options.assigned());
+        for (RecordOption option : options.available()) {
+            JCheckBox box = new JCheckBox(option.label(), selected.contains(option.id()));
+            box.setOpaque(false);
+            box.setBorder(BorderFactory.createEmptyBorder(5, 3, 5, 3));
+            box.addItemListener(event -> {
+                if (box.isSelected()) {
+                    selected.add(option.id());
+                } else {
+                    selected.remove(option.id());
+                }
+            });
+            choices.add(box);
+        }
+        JScrollPane scroll = DesktopStyle.scroll(choices);
+        scroll.getVerticalScrollBar().setUnitIncrement(18);
+        scroll.setPreferredSize(new Dimension(420, Math.min(285, Math.max(82, choices.getPreferredSize().height + 3))));
+        content.add(scroll, BorderLayout.CENTER);
+
+        if (confirm(content, title + " · заказ № " + order.id(), "Сохранить") && !selected.equals(options.assigned())) {
+            Set<Long> selection = Set.copyOf(selected);
+            change(order, "Сохранение назначений…", () -> save.accept(selection));
+        }
     }
 
     private boolean confirm(Object content, String title, String action) {
@@ -529,7 +496,7 @@ final class OrdersPanel extends JPanel {
         return order.originalLanguage() + " → " + (order.targetLanguages() == null ? "не выбраны" : order.targetLanguages());
     }
 
-    private record TransferOptions(List<RecordOption> current, List<RecordOption> all) {
+    private record AssignmentOptions(List<RecordOption> available, Set<Long> assigned) {
     }
 
     private record OrderDetails(java.util.Map<String, Object> values, List<RecordOption> participants) {

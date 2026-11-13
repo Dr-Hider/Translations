@@ -85,15 +85,32 @@ public class OrderRepository {
     }
 
     public void lockOrder(long orderId) {
-        var orders = jdbc.queryForList("SELECT order_id FROM public.translation_orders WHERE order_id = ? FOR UPDATE",
-                Long.class, orderId);
+        lockOrderForChange(orderId, false);
+    }
+
+    public void lockOpenOrder(long orderId) {
+        lockOrderForChange(orderId, true);
+    }
+
+    private void lockOrderForChange(long orderId, boolean mustBeOpen) {
+        var orders = jdbc.queryForList("""
+                SELECT real_end_date IS NULL FROM public.translation_orders WHERE order_id = ? FOR UPDATE
+                """, Boolean.class, orderId);
         if (orders.isEmpty()) {
             throw new UserMessageException("Заказ больше не доступен. Обновите список.");
+        }
+        if (mustBeOpen && !orders.getFirst()) {
+            throw new UserMessageException("Заказ уже завершён. Обновите список, чтобы увидеть его состояние.");
         }
     }
 
     public int removeTranslator(long orderId, long translatorId) {
         return jdbc.update("DELETE FROM public.order_participants WHERE order_id = ? AND translator_id = ?",
                 orderId, translatorId);
+    }
+
+    public int removeLanguage(long orderId, long languageId) {
+        return jdbc.update("DELETE FROM public.order_target_languages WHERE order_id = ? AND language_id = ?",
+                orderId, languageId);
     }
 }

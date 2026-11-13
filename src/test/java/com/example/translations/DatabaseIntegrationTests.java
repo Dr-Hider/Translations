@@ -3,6 +3,7 @@ package com.example.translations;
 import com.example.translations.api.admin.service.AdminService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
+import com.example.translations.api.exception.UserMessageException;
 import com.example.translations.api.order.dto.OrderFilter;
 import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -199,12 +201,36 @@ class DatabaseIntegrationTests {
             var translators = jdbc.queryForList("SELECT translator_id FROM translators ORDER BY translator_id LIMIT 3",
                     Long.class);
             orders.addLanguage(order, language);
-            orders.addTranslator(order, translators.getFirst());
-            orders.transfer(order, translators.getFirst(), translators.get(1));
-            orders.assignTranslators(order, List.of(translators.get(2)));
-            assertEquals(translators.subList(1, 3), participants(order));
+            long orderId = order;
+            long addedLanguage = language;
+            long original = firstId(Relation.LANGUAGES);
+            long other = jdbc.queryForObject("SELECT min(language_id) FROM languages WHERE language_id <> ?",
+                    Long.class, original);
+            orders.updateLanguages(order, Set.of(addedLanguage), Set.of(addedLanguage, other));
+            assertEquals(Set.of(addedLanguage, other), Set.copyOf(orders.getTargetLanguageIds(order)));
+            assertThrows(DataAccessException.class, () ->
+                    orders.updateLanguages(orderId, Set.of(addedLanguage, other), Set.of(original)));
+            assertEquals(Set.of(addedLanguage, other), Set.copyOf(orders.getTargetLanguageIds(order)));
+            orders.updateLanguages(order, Set.of(addedLanguage, other), Set.of(other));
+
+            long first = translators.getFirst();
+            long second = translators.get(1);
+            long third = translators.get(2);
+            orders.updateTranslators(order, Set.of(), Set.of(first, second));
+            assertThrows(UserMessageException.class, () ->
+                    orders.updateTranslators(orderId, Set.of(), Set.of(third)));
+            assertEquals(List.of(first, second), participants(order));
+            assertThrows(DataAccessException.class, () ->
+                    orders.updateTranslators(orderId, Set.of(first, second), Set.of(first, Long.MAX_VALUE)));
+            assertEquals(List.of(first, second), participants(order));
+            orders.updateTranslators(order, Set.of(first, second), Set.of(second, third));
+            assertEquals(List.of(second, third), participants(order));
+            orders.updateTranslators(order, Set.of(second, third), Set.of());
+            assertTrue(participants(order).isEmpty());
+            orders.updateTranslators(order, Set.of(), Set.of(third));
             orders.complete(order);
             assertNotNull(data.getRecord(Relation.ORDERS, order).get("real_end_date"));
+            assertThrows(UserMessageException.class, () -> orders.updateLanguages(orderId, Set.of(other), Set.of()));
         } finally {
             session.logout();
             try {

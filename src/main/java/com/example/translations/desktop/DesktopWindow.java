@@ -131,7 +131,6 @@ public class DesktopWindow extends JFrame {
                 Relation.LEADS, Relation.NOTARIES);
         RelationPanel catalog = new RelationPanel(this, dataService, current, Relation.LANGUAGES,
                 Relation.TYPES, Relation.FORMATS);
-        RelationPanel assignments = new RelationPanel(this, dataService, current, Relation.PARTICIPANTS, Relation.TARGETS);
         RelationPanel reports = new RelationPanel(this, dataService, current, Relation.DETAILS,
                 Relation.STATUSES, Relation.OVERDUE, Relation.WORKLOAD, Relation.TARGET_REPORT);
 
@@ -181,7 +180,6 @@ public class DesktopWindow extends JFrame {
         addPage(menu, pages, selected, title, "Заказчики", clients, clients::reload);
         addPage(menu, pages, selected, title, "Команда", team, team::reload);
         addPage(menu, pages, selected, title, "Справочники", catalog, catalog::reload);
-        addPage(menu, pages, selected, title, "Назначения", assignments, assignments::reload);
         addPage(menu, pages, selected, title, "Отчёты", reports, reports::reload);
         if (current == UserProfile.ADMIN) {
             menu.add(Box.createVerticalStrut(15));
