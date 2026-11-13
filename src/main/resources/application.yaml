@@ -9,4 +9,4 @@ translations:
     name: ${DB_NAME:translations_db}
   admin:
     postgres-bin: ${PG_BIN:C:/Program Files/PostgreSQL/18/bin}
-    scheduler-task: ${BACKUP_TASK:ChamberTranslationsWeeklyBackup}
+    scheduler-task: ${BACKUP_TASK:TranslationsDesktopBackup}

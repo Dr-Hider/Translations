@@ -12,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -23,18 +22,15 @@ public class AdminService {
     private final DatabaseSession session;
     private final AdminRepository repository;
     private final Path postgresBin;
-    private final String schedulerTask;
 
     public AdminService(
             DatabaseSession session,
             AdminRepository repository,
-            @Value("${translations.admin.postgres-bin}") String postgresBin,
-            @Value("${translations.admin.scheduler-task}") String schedulerTask
+            @Value("${translations.admin.postgres-bin}") String postgresBin
     ) {
         this.session = session;
         this.repository = repository;
         this.postgresBin = Path.of(postgresBin);
-        this.schedulerTask = schedulerTask;
     }
 
     public void backup(Path path) throws IOException, InterruptedException {
@@ -111,44 +107,6 @@ public class AdminService {
         repository.demonstrateDdl();
     }
 
-    public String schedulerStatus() throws IOException, InterruptedException {
-        requireAdmin();
-        String script = """
-                [Console]::OutputEncoding = [Text.Encoding]::UTF8
-                $ErrorActionPreference = 'Stop'
-                $task = Get-ScheduledTask -TaskName $env:TRANSLATIONS_BACKUP_TASK
-                $info = Get-ScheduledTaskInfo -InputObject $task
-                $state = switch ($task.State) {
-                    'Ready' { 'Включено' }
-                    'Running' { 'Выполняется' }
-                    'Disabled' { 'Выключено' }
-                    default { 'Состояние неизвестно' }
-                }
-                $next = if ($info.NextRunTime.Year -gt 2000) { $info.NextRunTime.ToString('dd.MM.yyyy HH:mm') }
-                        else { 'Не запланирован' }
-                $last = if ($info.LastRunTime.Year -le 2000) { 'Ещё не запускалось' }
-                        elseif ($task.State -eq 'Running') { 'Выполняется' }
-                        elseif ($info.LastTaskResult -eq 0) { 'Копия создана' }
-                        else { 'Копию создать не удалось' }
-                "Расписание: $state"
-                "Следующий запуск: $next"
-                "Последний результат: $last"
-                """;
-        String encoded = Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_16LE));
-        return run(List.of("powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded),
-                Map.of("TRANSLATIONS_BACKUP_TASK", schedulerTask));
-    }
-
-    public void runScheduledBackup() throws IOException, InterruptedException {
-        requireAdmin();
-        run(List.of("schtasks.exe", "/Run", "/TN", schedulerTask), Map.of());
-    }
-
-    public void openScheduler() throws IOException {
-        requireAdmin();
-        new ProcessBuilder("mmc.exe", "taskschd.msc").start();
-    }
-
     private List<String> postgresCommand(String tool, String username, String database) {
         return new ArrayList<>(List.of(postgresBin.resolve(tool).toString(), "-h", session.host(), "-p",
                 String.valueOf(session.port()), "-U", username, "-w", "-d", database));
@@ -171,10 +129,7 @@ public class AdminService {
                 if (!process.waitFor(10, TimeUnit.MINUTES)) {
                     throw new IOException("Утилита не завершилась за 10 минут.");
                 }
-                var charset = environment.isEmpty() && arguments.getFirst().equals("schtasks.exe")
-                        ? java.nio.charset.Charset.forName(System.getProperty("native.encoding", "UTF-8"))
-                        : StandardCharsets.UTF_8;
-                String text = Files.readString(output, charset).strip();
+                String text = Files.readString(output, StandardCharsets.UTF_8).strip();
                 if (process.exitValue() != 0) {
                     throw new IOException(text.isEmpty() ? "Утилита вернула код " + process.exitValue() : text);
                 }

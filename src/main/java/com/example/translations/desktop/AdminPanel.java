@@ -1,6 +1,7 @@
 package com.example.translations.desktop;
 
 import com.example.translations.api.admin.service.AdminService;
+import com.example.translations.api.admin.service.BackupScheduleService;
 import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
@@ -20,8 +21,10 @@ final class AdminPanel extends JPanel {
     private final JTabbedPane tools = new JTabbedPane();
     private final RelationPanel audit;
     private final ReplicaPanel replicas;
+    private final BackupSchedulePanel schedule;
 
-    AdminPanel(DesktopWindow window, AdminService service, DataService dataService, ReplicaService replicaService) {
+    AdminPanel(DesktopWindow window, AdminService service, DataService dataService,
+               ReplicaService replicaService, BackupScheduleService scheduleService) {
         super(new BorderLayout());
         this.window = window;
         this.service = service;
@@ -40,28 +43,19 @@ final class AdminPanel extends JPanel {
                 button("Создать копию", this::backup), button("Восстановить из копии", this::restore)));
         replicas = new ReplicaPanel(window, service, replicaService);
         tools.addTab("Обмен данными", replicas);
-        tools.addTab("Расписание копирования", actions("Еженедельное резервное копирование.",
-                button("Показать расписание", () -> window.run("Загрузка расписания…",
-                        "Расписание недоступно. Проверьте, настроено ли копирование в планировщике Windows.",
-                        service::schedulerStatus, status -> Dialogs.showText(window, "Расписание копирования", status))),
-                button("Запустить по запросу", () -> window.run("Запуск копирования…",
-                        "Не удалось запустить копирование. Проверьте, включено ли расписание.", () -> {
-                    service.runScheduledBackup();
-                    return null;
-                }, result -> window.notice("Запрос на копирование принят. Результат появится в расписании."))),
-                button("Открыть Планировщик Windows", () -> window.run("Запуск Планировщика…", () -> {
-                    service.openScheduler();
-                    return null;
-                }, result -> window.notice("Планировщик запущен.")))));
-        tools.addChangeListener(event -> refreshAudit());
+        schedule = new BackupSchedulePanel(window, scheduleService);
+        tools.addTab("Расписание копирования", schedule);
+        tools.addChangeListener(event -> refreshSelectedTab());
         add(tools, BorderLayout.CENTER);
     }
 
-    void refreshAudit() {
+    void refreshSelectedTab() {
         if (tools.getSelectedIndex() == 0) {
             audit.reload();
         } else if (tools.getSelectedComponent() == replicas) {
             replicas.reload();
+        } else if (tools.getSelectedComponent() == schedule) {
+            schedule.reload();
         }
     }
 

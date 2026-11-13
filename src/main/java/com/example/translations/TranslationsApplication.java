@@ -1,6 +1,7 @@
 package com.example.translations;
 
 import com.example.translations.api.admin.service.AdminService;
+import com.example.translations.api.admin.service.BackupScheduleService;
 import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.order.service.OrderService;
@@ -42,7 +43,7 @@ public class TranslationsApplication {
             }
             DesktopWindow window = new DesktopWindow(session, context.getBean(DataService.class),
                     context.getBean(OrderService.class), context.getBean(AdminService.class),
-                    context.getBean(ReplicaService.class), context::close);
+                    context.getBean(ReplicaService.class), context.getBean(BackupScheduleService.class), context::close);
             window.setVisible(true);
         });
     }

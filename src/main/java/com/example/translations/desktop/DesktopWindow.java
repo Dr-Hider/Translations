@@ -1,6 +1,7 @@
 package com.example.translations.desktop;
 
 import com.example.translations.api.admin.service.AdminService;
+import com.example.translations.api.admin.service.BackupScheduleService;
 import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
@@ -25,6 +26,7 @@ public class DesktopWindow extends JFrame {
     private final OrderService orderService;
     private final AdminService adminService;
     private final ReplicaService replicaService;
+    private final BackupScheduleService scheduleService;
     private final JLabel status = new JLabel(" ");
     private final JPanel content = new JPanel(new BorderLayout());
     private boolean busy;
@@ -35,6 +37,7 @@ public class DesktopWindow extends JFrame {
             OrderService orderService,
             AdminService adminService,
             ReplicaService replicaService,
+            BackupScheduleService scheduleService,
             Runnable onClose
     ) {
         super("Бюро переводов");
@@ -44,6 +47,7 @@ public class DesktopWindow extends JFrame {
         this.orderService = orderService;
         this.adminService = adminService;
         this.replicaService = replicaService;
+        this.scheduleService = scheduleService;
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(1110, 650));
         setSize(1360, 820);
@@ -186,8 +190,8 @@ public class DesktopWindow extends JFrame {
         addPage(menu, pages, selected, title, Relation.WORKLOAD.toString(), workload, workload::reload);
         if (current == UserProfile.ADMIN) {
             menu.add(Box.createVerticalStrut(15));
-            AdminPanel administration = new AdminPanel(this, adminService, dataService, replicaService);
-            addPage(menu, pages, selected, title, "Администрирование", administration, administration::refreshAudit);
+            AdminPanel administration = new AdminPanel(this, adminService, dataService, replicaService, scheduleService);
+            addPage(menu, pages, selected, title, "Администрирование", administration, administration::refreshSelectedTab);
         }
 
         JPanel layout = new JPanel(new BorderLayout());
