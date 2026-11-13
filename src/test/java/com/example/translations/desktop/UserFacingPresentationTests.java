@@ -8,11 +8,20 @@ import org.postgresql.util.ServerErrorMessage;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class UserFacingPresentationTests {
+    @Test
+    void formatsOverdueTimeForStaff() {
+        assertEquals("Меньше минуты", DesktopStyle.duration(Duration.ofSeconds(1)));
+        assertEquals("7 мин", DesktopStyle.duration(Duration.ofMinutes(7)));
+        assertEquals("3 ч 20 мин", DesktopStyle.duration(Duration.ofMinutes(200)));
+        assertEquals("2 д 5 ч", DesktopStyle.duration(Duration.ofHours(53)));
+    }
+
     @Test
     void exposesOrderNumbersAndNamesWithoutInternalKeys() {
         for (Relation relation : Relation.values()) {

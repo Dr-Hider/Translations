@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.*;
 import java.text.NumberFormat;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
@@ -144,6 +145,19 @@ final class DesktopStyle {
 
     static String shortDate(LocalDateTime value) {
         return value == null ? "—" : SHORT_DATE.format(value);
+    }
+
+    static String duration(Duration value) {
+        if (value == null) {
+            return "—";
+        }
+        if (value.toDays() > 0) {
+            return value.toDays() + " д " + value.toHoursPart() + " ч";
+        }
+        if (value.toHours() > 0) {
+            return value.toHours() + " ч " + value.toMinutesPart() + " мин";
+        }
+        return value.toMinutes() > 0 ? value.toMinutes() + " мин" : "Меньше минуты";
     }
 
     static String money(Number value) {

@@ -90,9 +90,25 @@ class DatabaseIntegrationTests {
             assertEquals(translators.subList(0, 2), participants(id));
             orders.transfer(id, translators.get(0), translators.get(2));
             assertEquals(translators.subList(1, 3), participants(id));
+            assertTrue(data.getPage(Relation.WORKLOAD, 0).rows().stream().anyMatch(row ->
+                    row.get("translator_id").equals(translators.get(2))
+                            && ((Number) row.get("active_orders")).longValue() > 0));
+            data.update(Relation.ORDERS, id, Map.of(
+                    "request_date", Timestamp.valueOf(now.minusDays(3)),
+                    "planned_end_date", Timestamp.valueOf(now.minusDays(2))));
+            var late = orders.getPage(Long.toString(id), OrderFilter.OVERDUE, 0).orders().stream()
+                    .filter(item -> item.id() == id).findFirst().orElseThrow();
+            assertEquals("Просрочен", late.status());
+            long expectedSeconds = jdbc.queryForObject("""
+                    SELECT floor(extract(epoch FROM overdue_duration))::bigint
+                    FROM public.overdue_orders WHERE order_id = ?
+                    """, Long.class, id);
+            assertTrue(late.overdueBy().toSeconds() > 0);
+            assertTrue(expectedSeconds - late.overdueBy().toSeconds() >= 0
+                    && expectedSeconds - late.overdueBy().toSeconds() < 30);
             orders.complete(id);
             assertTrue(orders.getPage(Long.toString(id), OrderFilter.COMPLETED, 0)
-                    .orders().stream().anyMatch(item -> item.id() == id));
+                    .orders().stream().anyMatch(item -> item.id() == id && item.overdueBy() == null));
             assertEquals(translators.subList(1, 3).stream().sorted().toList(),
                     orders.getParticipants(id).stream().map(option -> option.id()).sorted().toList());
             assertNotNull(jdbc.queryForObject("SELECT real_end_date FROM translation_orders WHERE order_id = ?",

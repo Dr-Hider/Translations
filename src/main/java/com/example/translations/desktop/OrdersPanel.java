@@ -157,11 +157,11 @@ final class OrdersPanel extends JPanel {
                 return;
             }
             page = requested;
-            render(result, preferred);
+            render(result, preferred, choice == OrderFilter.OVERDUE);
         });
     }
 
-    private void render(OrderPage result, Long preferred) {
+    private void render(OrderPage result, Long preferred, boolean showOverdue) {
         total.setText(Long.toString(result.total()));
         active.setText(Long.toString(result.active()));
         overdue.setText(Long.toString(result.overdue()));
@@ -169,16 +169,21 @@ final class OrdersPanel extends JPanel {
         more = result.orders().size() > SIZE;
         visible = result.orders().subList(0, Math.min(result.orders().size(), SIZE));
 
-        DefaultTableModel model = new DefaultTableModel(
-                new String[]{"Заказ", "Заказчик", "Языки", "Статус", "Срок", "Стоимость"}, 0) {
+        String[] columns = showOverdue
+                ? new String[]{"Заказ", "Заказчик", "Языки", "Срок", "Просрочка", "Стоимость"}
+                : new String[]{"Заказ", "Заказчик", "Языки", "Статус", "Срок", "Стоимость"};
+        DefaultTableModel model = new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
             }
         };
         for (OrderSummary order : visible) {
-            model.addRow(new Object[]{"№ " + order.id(), client(order), route(order), order.status(),
-                    DesktopStyle.shortDate(order.deadline()), DesktopStyle.money(order.price())});
+            String deadline = DesktopStyle.shortDate(order.deadline());
+            model.addRow(new Object[]{"№ " + order.id(), client(order), route(order),
+                    showOverdue ? deadline : order.status(),
+                    showOverdue ? DesktopStyle.duration(order.overdueBy()) : deadline,
+                    DesktopStyle.money(order.price())});
         }
         table.setModel(model);
         table.getColumnModel().getColumn(0).setMaxWidth(74);
@@ -187,7 +192,9 @@ final class OrdersPanel extends JPanel {
         table.getColumnModel().getColumn(3).setPreferredWidth(104);
         table.getColumnModel().getColumn(4).setPreferredWidth(122);
         table.getColumnModel().getColumn(5).setPreferredWidth(80);
-        table.getColumnModel().getColumn(3).setCellRenderer(statusRenderer());
+        if (!showOverdue) {
+            table.getColumnModel().getColumn(3).setCellRenderer(statusRenderer());
+        }
         listLayout.show(list, visible.isEmpty() ? "empty" : "rows");
         range.setText(visible.isEmpty() ? "Нет записей" : "Показаны " + ((long) page * SIZE + 1)
                 + "–" + ((long) page * SIZE + visible.size()));
@@ -268,6 +275,9 @@ final class OrdersPanel extends JPanel {
             fact(card, "Заказчик", client(order));
             fact(card, "Языки", route(order));
             fact(card, "Срок", DesktopStyle.date(order.deadline()));
+            if (order.overdueBy() != null) {
+                fact(card, "Просрочка", DesktopStyle.duration(order.overdueBy()));
+            }
             fact(card, "Стоимость", DesktopStyle.money(order.price()));
             if (order.difficult()) {
                 line(card, "Повышенная сложность", 12, Font.BOLD, DesktopStyle.AMBER);

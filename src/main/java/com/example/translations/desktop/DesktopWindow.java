@@ -131,12 +131,11 @@ public class DesktopWindow extends JFrame {
                 Relation.LEADS, Relation.NOTARIES);
         RelationPanel catalog = new RelationPanel(this, dataService, current, Relation.LANGUAGES,
                 Relation.TYPES, Relation.FORMATS);
-        RelationPanel reports = new RelationPanel(this, dataService, current, Relation.DETAILS,
-                Relation.STATUSES, Relation.OVERDUE, Relation.WORKLOAD, Relation.TARGET_REPORT);
+        RelationPanel workload = new RelationPanel(this, dataService, current, Relation.WORKLOAD);
 
         JPanel sidebar = new JPanel(new BorderLayout());
         sidebar.setBackground(DesktopStyle.NAVY);
-        sidebar.setPreferredSize(new Dimension(207, 1));
+        sidebar.setPreferredSize(new Dimension(235, 1));
         sidebar.setBorder(BorderFactory.createEmptyBorder(24, 15, 16, 15));
         JPanel menu = new JPanel();
         menu.setOpaque(false);
@@ -180,7 +179,7 @@ public class DesktopWindow extends JFrame {
         addPage(menu, pages, selected, title, "Заказчики", clients, clients::reload);
         addPage(menu, pages, selected, title, "Команда", team, team::reload);
         addPage(menu, pages, selected, title, "Справочники", catalog, catalog::reload);
-        addPage(menu, pages, selected, title, "Отчёты", reports, reports::reload);
+        addPage(menu, pages, selected, title, Relation.WORKLOAD.toString(), workload, workload::reload);
         if (current == UserProfile.ADMIN) {
             menu.add(Box.createVerticalStrut(15));
             AdminPanel administration = new AdminPanel(this, adminService, dataService);

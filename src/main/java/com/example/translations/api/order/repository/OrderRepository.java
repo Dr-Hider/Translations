@@ -11,6 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Repository
@@ -24,18 +25,23 @@ public class OrderRepository {
     public OrderPage getPage(String search, OrderFilter filter, int limit, long offset) {
         List<OrderSummary> orders = jdbc.query("""
                 SELECT d.order_id, d.client_name, d.original_language, d.target_languages, s.status,
-                       d.planned_end_date, d.price, d.is_difficult, d.notes
+                       d.planned_end_date, d.price, d.is_difficult, d.notes,
+                       floor(extract(epoch FROM o.overdue_duration))::bigint AS overdue_seconds
                 FROM public.order_details d JOIN public.order_statuses s USING (order_id)
+                LEFT JOIN public.overdue_orders o USING (order_id)
                 WHERE (? = '' OR s.status = ?)
                   AND strpos(lower(concat_ws(' ', d.order_id, d.client_name, d.original_language,
                       d.target_languages, d.notes)), lower(?)) > 0
-                ORDER BY d.order_id DESC
+                ORDER BY CASE WHEN ? THEN o.overdue_duration END DESC NULLS LAST, d.order_id DESC
                 LIMIT ? OFFSET ?
-                """, (row, index) -> new OrderSummary(row.getLong("order_id"), row.getString("client_name"),
-                row.getString("original_language"), row.getString("target_languages"), row.getString("status"),
-                row.getObject("planned_end_date", LocalDateTime.class), row.getBigDecimal("price"),
-                row.getBoolean("is_difficult"), row.getString("notes")),
-                filter.status(), filter.status(), search, limit, offset);
+                """, (row, index) -> {
+                    Long overdueSeconds = row.getObject("overdue_seconds", Long.class);
+                    return new OrderSummary(row.getLong("order_id"), row.getString("client_name"),
+                            row.getString("original_language"), row.getString("target_languages"), row.getString("status"),
+                            row.getObject("planned_end_date", LocalDateTime.class), row.getBigDecimal("price"),
+                            row.getBoolean("is_difficult"), row.getString("notes"),
+                            overdueSeconds == null ? null : Duration.ofSeconds(overdueSeconds));
+                }, filter.status(), filter.status(), search, filter == OrderFilter.OVERDUE, limit, offset);
 
         return jdbc.queryForObject("""
                 SELECT count(*), count(*) FILTER (WHERE status = 'В работе'),
