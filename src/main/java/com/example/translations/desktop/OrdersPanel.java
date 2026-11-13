@@ -292,7 +292,9 @@ final class OrdersPanel extends JPanel {
                 boolean open = !"Завершён".equals(order.status());
                 if (open) {
                     addAction(card, "Назначить переводчиков", true, () -> assign(order));
-                    addAction(card, "Назначить языки", false, () -> assignLanguages(order));
+                    addAction(card, "Назначить языки", true, () -> assignLanguages(order));
+                } else {
+                    addAction(card, "Переоткрыть заказ", true, () -> reopen(order));
                 }
                 boolean canDelete = profile.canDelete(Relation.ORDERS);
                 if (open || canDelete) {
@@ -481,6 +483,13 @@ final class OrdersPanel extends JPanel {
         if (confirm("Завершить заказ № " + order.id() + " и зафиксировать фактическое время?",
                 "Завершение заказа", "Завершить")) {
             change(order, "Завершение заказа…", () -> orders.complete(order.id()));
+        }
+    }
+
+    private void reopen(OrderSummary order) {
+        if (confirm("Переоткрыть заказ № " + order.id() + "? Дата завершения будет очищена.",
+                "Переоткрытие заказа", "Переоткрыть")) {
+            change(order, "Переоткрытие заказа…", () -> orders.reopen(order.id()));
         }
     }
 

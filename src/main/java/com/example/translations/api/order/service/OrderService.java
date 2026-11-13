@@ -55,6 +55,13 @@ public class OrderService {
     }
 
     @Transactional
+    public void reopen(long orderId) {
+        if (repository.reopen(orderId) == 0) {
+            throw new UserMessageException("Заказ уже открыт или удалён. Обновите список.");
+        }
+    }
+
+    @Transactional
     public void assignTranslators(long orderId, List<Long> translatorIds) {
         repository.assignTranslators(orderId, translatorIds);
     }

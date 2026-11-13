@@ -76,6 +76,14 @@ public class OrderRepository {
         jdbc.update("CALL public.complete_translation_order(?)", orderId);
     }
 
+    public int reopen(long orderId) {
+        return jdbc.update("""
+                UPDATE public.translation_orders
+                SET real_end_date = NULL
+                WHERE order_id = ? AND real_end_date IS NOT NULL
+                """, orderId);
+    }
+
     public void assignTranslators(long orderId, List<Long> translatorIds) {
         jdbc.execute((ConnectionCallback<Void>) connection -> {
             var array = connection.createArrayOf("int8", translatorIds.toArray(Long[]::new));

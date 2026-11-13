@@ -117,6 +117,11 @@ class DatabaseIntegrationTests {
                     SELECT EXISTS (SELECT FROM audit.dml_log WHERE username = current_user
                       AND table_name = 'translation_orders' AND (new_row->>'order_id')::bigint = ?)
                     """, Boolean.class, id));
+            orders.reopen(id);
+            assertNull(data.getRecord(Relation.ORDERS, id).get("real_end_date"));
+            assertTrue(orders.getPage(Long.toString(id), OrderFilter.OVERDUE, 0)
+                    .orders().stream().anyMatch(item -> item.id() == id));
+            assertThrows(UserMessageException.class, () -> orders.reopen(id));
         } finally {
             try {
                 if (order != 0) {
@@ -147,6 +152,7 @@ class DatabaseIntegrationTests {
                     "INSERT INTO languages(language_name) VALUES (?)", UUID.randomUUID().toString())));
             assertDenied(assertThrows(DataAccessException.class, () -> jdbc.update(
                     "CALL public.complete_translation_order(?)", 1L)));
+            assertDenied(assertThrows(DataAccessException.class, () -> orders.reopen(1L)));
             assertDenied(assertThrows(DataAccessException.class, () -> jdbc.queryForList("SELECT * FROM audit.ddl_log")));
             assertThrows(IllegalArgumentException.class, () -> session.changePassword("weak".toCharArray()));
 
@@ -247,6 +253,11 @@ class DatabaseIntegrationTests {
             orders.complete(order);
             assertNotNull(data.getRecord(Relation.ORDERS, order).get("real_end_date"));
             assertThrows(UserMessageException.class, () -> orders.updateLanguages(orderId, Set.of(other), Set.of()));
+            orders.reopen(order);
+            assertNull(data.getRecord(Relation.ORDERS, order).get("real_end_date"));
+            assertEquals(List.of(third), participants(order));
+            assertEquals(List.of(other), orders.getTargetLanguageIds(order));
+            orders.complete(order);
         } finally {
             session.logout();
             try {
