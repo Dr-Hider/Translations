@@ -18,9 +18,12 @@ import java.util.Arrays;
 @SpringBootApplication
 public class TranslationsApplication {
     public static void main(String[] args) {
-        var context = SpringApplication.run(TranslationsApplication.class, args);
+        boolean provisionPasswords = Arrays.asList(args).contains("--provision-passwords");
+        SpringApplication application = new SpringApplication(TranslationsApplication.class);
+        application.setHeadless(provisionPasswords);
+        var context = application.run(args);
         DatabaseSession session = context.getBean(DatabaseSession.class);
-        if (Arrays.asList(args).contains("--provision-passwords")) {
+        if (provisionPasswords) {
             try (context) {
                 PasswordProvisioning.run(session);
             } catch (IllegalArgumentException | IllegalStateException | SQLException exception) {

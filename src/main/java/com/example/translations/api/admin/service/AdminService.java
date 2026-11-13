@@ -4,6 +4,7 @@ import com.example.translations.api.admin.repository.AdminRepository;
 import com.example.translations.api.security.DatabaseSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -88,7 +89,7 @@ public class AdminService {
         return repository.replicationStatus();
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional
     public void demonstrateDdl() {
         requireAdmin();
         repository.demonstrateDdl();

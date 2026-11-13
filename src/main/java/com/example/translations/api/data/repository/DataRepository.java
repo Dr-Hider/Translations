@@ -5,6 +5,7 @@ import com.example.translations.api.data.entity.Relation;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +54,7 @@ public class DataRepository {
     public int update(Relation relation, long id, Map<String, Object> fields) {
         String assignments = fields.keySet().stream().map(key -> identifier(key) + " = ?")
                 .collect(Collectors.joining(", "));
-        List<Object> arguments = new java.util.ArrayList<>(fields.values());
+        List<Object> arguments = new ArrayList<>(fields.values());
         arguments.add(id);
         return jdbc.update("UPDATE " + relation.qualifiedName() + " SET " + assignments
                 + " WHERE " + identifier(relation.key()) + " = ?", arguments.toArray());
