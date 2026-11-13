@@ -2,7 +2,7 @@ package com.example.translations.api.admin.dto;
 
 public enum RestoreMode {
     TEST_DATABASE("Создать тестовую базу"),
-    REPLACE_CURRENT("Заменить рабочую базу");
+    REPLACE_CURRENT("Перезаписать рабочие данные");
 
     private final String title;
 
