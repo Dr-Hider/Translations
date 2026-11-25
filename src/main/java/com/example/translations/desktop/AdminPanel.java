@@ -7,6 +7,7 @@ import com.example.translations.api.admin.service.ReplicaService;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.security.UserProfile;
+import com.example.translations.api.user.service.UserService;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -23,9 +24,10 @@ final class AdminPanel extends JPanel {
     private final RelationPanel audit;
     private final ReplicaPanel replicas;
     private final BackupSchedulePanel schedule;
+    private final UsersPanel users;
 
     AdminPanel(DesktopWindow window, AdminService service, DataService dataService,
-               ReplicaService replicaService, BackupScheduleService scheduleService) {
+               ReplicaService replicaService, BackupScheduleService scheduleService, UserService userService) {
         super(new BorderLayout());
         this.window = window;
         this.service = service;
@@ -40,6 +42,8 @@ final class AdminPanel extends JPanel {
         logs.add(audit, BorderLayout.CENTER);
 
         tools.addTab("Журнал изменений", logs);
+        users = new UsersPanel(window, userService);
+        tools.addTab("Пользователи", users);
         tools.addTab("Резервные копии", actions("Копию можно открыть отдельно или восстановить рабочие данные из неё.",
                 button("Создать копию", this::backup), button("Восстановить из копии", this::restore)));
         replicas = new ReplicaPanel(window, service, replicaService);
@@ -57,6 +61,8 @@ final class AdminPanel extends JPanel {
             replicas.reload();
         } else if (tools.getSelectedComponent() == schedule) {
             schedule.reload();
+        } else if (tools.getSelectedComponent() == users) {
+            users.reload();
         }
     }
 

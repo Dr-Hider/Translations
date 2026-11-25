@@ -12,6 +12,7 @@ COMMIT;
 \ir audit_ddl.sql
 \ir audit_dml.sql
 \ir roles.sql
+\ir users.sql
 \ir replicas.sql
 \if :{?demo}
 \ir demo.sql

@@ -9,6 +9,7 @@ import com.example.translations.api.order.service.OrderService;
 import com.example.translations.api.security.DatabaseSession;
 import com.example.translations.api.security.PasswordPolicy;
 import com.example.translations.api.security.UserProfile;
+import com.example.translations.api.user.service.UserService;
 
 import javax.swing.*;
 import java.awt.*;
@@ -27,6 +28,7 @@ public class DesktopWindow extends JFrame {
     private final AdminService adminService;
     private final ReplicaService replicaService;
     private final BackupScheduleService scheduleService;
+    private final UserService userService;
     private final JLabel status = new JLabel(" ");
     private final JPanel content = new JPanel(new BorderLayout());
     private boolean busy;
@@ -38,6 +40,7 @@ public class DesktopWindow extends JFrame {
             AdminService adminService,
             ReplicaService replicaService,
             BackupScheduleService scheduleService,
+            UserService userService,
             Runnable onClose
     ) {
         super("Бюро переводов");
@@ -48,6 +51,7 @@ public class DesktopWindow extends JFrame {
         this.adminService = adminService;
         this.replicaService = replicaService;
         this.scheduleService = scheduleService;
+        this.userService = userService;
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(1110, 650));
         setSize(1360, 820);
@@ -82,27 +86,27 @@ public class DesktopWindow extends JFrame {
         heading.setLayout(new BoxLayout(heading, BoxLayout.Y_AXIS));
         heading.add(DesktopStyle.label("Вход в систему", 27, Font.BOLD, DesktopStyle.INK));
         heading.add(Box.createVerticalStrut(6));
-        heading.add(DesktopStyle.label("Выберите профиль и введите пароль.", 14, Font.PLAIN, DesktopStyle.MUTED));
+        heading.add(DesktopStyle.label("Введите логин и пароль.", 14, Font.PLAIN, DesktopStyle.MUTED));
         login.add(heading, BorderLayout.NORTH);
 
         JPanel form = new JPanel(new GridLayout(0, 1, 0, 5));
         form.setOpaque(false);
-        JComboBox<UserProfile> users = new JComboBox<>(UserProfile.values());
+        JTextField loginName = new JTextField(23);
         JPasswordField password = new JPasswordField(23);
         JButton signIn = DesktopStyle.button("Войти", true);
-        form.add(DesktopStyle.label("Профиль", 13, Font.BOLD, DesktopStyle.INK));
-        form.add(users);
+        form.add(DesktopStyle.label("Логин", 13, Font.BOLD, DesktopStyle.INK));
+        form.add(loginName);
         form.add(DesktopStyle.label("Пароль", 13, Font.BOLD, DesktopStyle.INK));
         form.add(password);
         login.add(form, BorderLayout.CENTER);
         login.add(signIn, BorderLayout.SOUTH);
         signIn.addActionListener(event -> {
-            UserProfile profile = (UserProfile) users.getSelectedItem();
+            String username = loginName.getText();
             char[] secret = password.getPassword();
             password.setText("");
             run("Вход в систему…", "Не удалось войти. Попробуйте снова или обратитесь к администратору.", () -> {
                 try {
-                    session.login(profile, secret);
+                    session.login(username, secret);
                     return null;
                 } finally {
                     Arrays.fill(secret, '\0');
@@ -128,7 +132,7 @@ public class DesktopWindow extends JFrame {
         replaceContent(layout);
         notice(" ");
         getRootPane().setDefaultButton(signIn);
-        SwingUtilities.invokeLater(password::requestFocusInWindow);
+        SwingUtilities.invokeLater(loginName::requestFocusInWindow);
     }
 
     private void showWorkspace() {
@@ -158,6 +162,7 @@ public class DesktopWindow extends JFrame {
                 13, Font.BOLD, new Color(0xCCD9EE));
         JPanel account = new JPanel(new GridLayout(0, 1, 0, 7));
         account.setOpaque(false);
+        account.add(DesktopStyle.label(session.username(), 13, Font.PLAIN, new Color(0xCCD9EE)));
         account.add(profile);
         JButton accountButton = navigationButton("Мой профиль");
         accountButton.addActionListener(event -> {
@@ -190,7 +195,7 @@ public class DesktopWindow extends JFrame {
         addPage(menu, pages, selected, title, Relation.WORKLOAD.toString(), workload, workload::reload);
         if (current == UserProfile.ADMIN) {
             menu.add(Box.createVerticalStrut(15));
-            AdminPanel administration = new AdminPanel(this, adminService, dataService, replicaService, scheduleService);
+            AdminPanel administration = new AdminPanel(this, adminService, dataService, replicaService, scheduleService, userService);
             addPage(menu, pages, selected, title, "Администрирование", administration, administration::refreshSelectedTab);
         }
 

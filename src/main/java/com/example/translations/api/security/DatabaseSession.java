@@ -19,6 +19,7 @@ public class DatabaseSession extends AbstractDataSource {
     private final int port;
     private final String database;
     private UserProfile profile;
+    private String username;
     private char[] password;
 
     public DatabaseSession(
@@ -32,23 +33,35 @@ public class DatabaseSession extends AbstractDataSource {
     }
 
     public synchronized void login(UserProfile profile, char[] password) throws SQLException {
-        String username = profile.username();
+        login(profile.username(), password);
+    }
+
+    public synchronized void login(String login, char[] password) throws SQLException {
+        String username = login.strip();
+        if (username.isEmpty()) {
+            throw new UserMessageException("Введите логин.");
+        }
+        UserProfile resolved;
         try (Connection connection = connect(database, username, new String(password));
              var statement = connection.createStatement();
              var result = statement.executeQuery("""
-                     SELECT current_user,
+                     SELECT current_user, app_security.current_profile() AS profile,
                          has_any_column_privilege('public.translation_orders', 'INSERT') AS can_create,
                          has_table_privilege('public.translation_orders', 'DELETE') AS can_delete
                      """)) {
-            if (!result.next() || !username.equals(result.getString(1))
-                    || (profile != UserProfile.TRANSLATOR) != result.getBoolean("can_create")
-                    || (profile == UserProfile.ADMIN) != result.getBoolean("can_delete")) {
+            if (!result.next() || !username.equals(result.getString(1)) || result.getString("profile") == null) {
+                throw new UserMessageException("Этот профиль недоступен. Обратитесь к администратору.");
+            }
+            resolved = UserProfile.valueOf(result.getString("profile"));
+            if ((resolved != UserProfile.TRANSLATOR) != result.getBoolean("can_create")
+                    || (resolved == UserProfile.ADMIN) != result.getBoolean("can_delete")) {
                 throw new UserMessageException("Этот профиль недоступен. Обратитесь к администратору.");
             }
         }
 
         logout();
-        this.profile = profile;
+        this.profile = resolved;
+        this.username = username;
         this.password = password.clone();
     }
 
@@ -57,13 +70,14 @@ public class DatabaseSession extends AbstractDataSource {
             Arrays.fill(password, '\0');
         }
         profile = null;
+        username = null;
         password = null;
     }
 
     public synchronized void changePassword(char[] newPassword) throws SQLException {
         PasswordPolicy.validate(newPassword);
         try (Connection connection = getConnection()) {
-            connection.unwrap(PGConnection.class).alterUserPassword(profile.username(), newPassword.clone(), "scram-sha-256");
+            connection.unwrap(PGConnection.class).alterUserPassword(username, newPassword.clone(), "scram-sha-256");
         }
 
         Arrays.fill(password, '\0');
@@ -79,7 +93,7 @@ public class DatabaseSession extends AbstractDataSource {
     }
 
     public synchronized String username() {
-        return profile == null ? null : profile.username();
+        return username;
     }
 
     public synchronized String passwordForBackup() {
@@ -94,7 +108,7 @@ public class DatabaseSession extends AbstractDataSource {
         if (profile == null) {
             throw new SQLException("Войдите в приложение.");
         }
-        return connect(database, profile.username(), new String(password));
+        return connect(database, username, new String(password));
     }
 
     @Override

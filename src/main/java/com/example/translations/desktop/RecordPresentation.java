@@ -49,7 +49,7 @@ final class RecordPresentation {
             case "order_id" -> "№ " + text;
             case "price", "total_order_value" -> DesktopStyle.money((Number) value);
             case "username" -> UserProfile.forUsername(text).map(UserProfile::toString)
-                    .orElse("Служебная учётная запись");
+                    .orElse(text);
             case "table_name" -> subject(text);
             case "object_identity" -> subject(text.replaceFirst("^public\\.", ""));
             case "operation" -> switch (text) {
