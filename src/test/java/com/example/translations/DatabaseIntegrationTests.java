@@ -290,11 +290,19 @@ class DatabaseIntegrationTests {
         String restored = null;
         String password = System.getenv("TRANSLATIONS_TEST_OWNER_PASSWORD");
         try {
-            admin.demonstrateDdl();
+            String table = "public.audit_test_" + UUID.randomUUID().toString().replace("-", "");
+            try (var connection = session.getConnection();
+                 var statement = connection.createStatement()) {
+                connection.setAutoCommit(false);
+                statement.execute("CREATE TABLE " + table + " (id integer)");
+                statement.execute("ALTER TABLE " + table + " ADD COLUMN note text");
+                statement.execute("DROP TABLE " + table);
+                connection.commit();
+            }
             assertTrue(jdbc.queryForObject("""
                     SELECT count(DISTINCT command_tag) >= 3 FROM audit.ddl_log
-                    WHERE username = current_user AND object_identity LIKE 'public.audit_demo_%'
-                    """, Boolean.class));
+                    WHERE username = current_user AND object_identity = ?
+                    """, Boolean.class, table));
             assertFalse(admin.replicationStatus().isBlank());
             assertFalse(admin.replicationStatus().contains("wal_level"));
 

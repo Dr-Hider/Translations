@@ -33,15 +33,7 @@ final class AdminPanel extends JPanel {
         this.service = service;
 
         audit = new RelationPanel(window, dataService, UserProfile.ADMIN, Relation.DML, Relation.DDL);
-        JPanel logs = new JPanel(new BorderLayout());
-        logs.add(actions("Журнал изменений записей и структуры базы.",
-                button("Проверить журнал структуры", () -> window.run("Проверка журнала…", () -> {
-                    service.demonstrateDdl();
-                    return null;
-                }, result -> audit.showRelation(Relation.DDL)))), BorderLayout.NORTH);
-        logs.add(audit, BorderLayout.CENTER);
-
-        tools.addTab("Журнал изменений", logs);
+        tools.addTab("Журнал изменений", audit);
         users = new UsersPanel(window, userService);
         tools.addTab("Пользователи", users);
         tools.addTab("Резервные копии", actions("Копию можно открыть отдельно или восстановить рабочие данные из неё.",
@@ -55,7 +47,7 @@ final class AdminPanel extends JPanel {
     }
 
     void refreshSelectedTab() {
-        if (tools.getSelectedIndex() == 0) {
+        if (tools.getSelectedComponent() == audit) {
             audit.reload();
         } else if (tools.getSelectedComponent() == replicas) {
             replicas.reload();

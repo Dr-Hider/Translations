@@ -98,14 +98,6 @@ final class RelationPanel extends JPanel {
         load(page);
     }
 
-    void showRelation(Relation relation) {
-        if (relation == relation()) {
-            load(0);
-        } else {
-            relations.setSelectedItem(relation);
-        }
-    }
-
     private Relation relation() {
         return (Relation) relations.getSelectedItem();
     }

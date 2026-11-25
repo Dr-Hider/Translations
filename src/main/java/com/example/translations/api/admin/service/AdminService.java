@@ -6,7 +6,6 @@ import com.example.translations.api.exception.UserMessageException;
 import com.example.translations.api.security.DatabaseSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -122,12 +121,6 @@ public class AdminService {
     public String replicationStatus() {
         requireAdmin();
         return repository.replicationStatus();
-    }
-
-    @Transactional
-    public void demonstrateDdl() {
-        requireAdmin();
-        repository.demonstrateDdl();
     }
 
     private List<String> postgresCommand(String tool, String username, String database) {
