@@ -25,6 +25,75 @@ class UserRegistrationIntegrationTests {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    void updatesAndDeletesNamedUserWithDatabasePermissions() throws Exception {
+        String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+        String original = "qa_original_" + suffix;
+        String renamed = "qa_renamed_" + suffix;
+        char[] password = ("Ab1!" + UUID.randomUUID()).toCharArray();
+        char[] changed = ("Cd2!" + UUID.randomUUID()).toCharArray();
+        char[] admin = System.getenv("TRANSLATIONS_TEST_ADMIN_PASSWORD").toCharArray();
+        String ownerPassword = System.getenv("TRANSLATIONS_TEST_OWNER_PASSWORD");
+        try {
+            session.login(UserProfile.ADMIN.username(), admin);
+            assertThrows(UserMessageException.class, () -> users.delete(UserProfile.ADMIN.username()));
+            assertThrows(UserMessageException.class, () -> users.update(
+                    UserProfile.EMPLOYEE.username(), "new_employee", UserProfile.ADMIN, changed));
+            users.create(original, UserProfile.EMPLOYEE, password);
+            users.update(original, renamed, UserProfile.TRANSLATOR, new char[0]);
+            session.logout();
+            assertThrows(java.sql.SQLException.class, () -> session.login(original, password));
+            session.login(renamed, password);
+            assertEquals(UserProfile.TRANSLATOR, session.profile());
+            assertFalse(jdbc.queryForObject("SELECT has_any_column_privilege('translation_orders', 'UPDATE')",
+                    Boolean.class));
+            assertThrows(DataAccessException.class,
+                    () -> jdbc.queryForObject("SELECT app_security.delete_user(?)", Object.class, renamed));
+            assertThrows(DataAccessException.class, () -> jdbc.queryForObject(
+                    "SELECT app_security.update_user(?, ?, 'ADMIN', NULL)", Object.class, renamed, renamed));
+
+            session.logout();
+            session.login(UserProfile.ADMIN.username(), admin);
+            users.update(renamed, renamed, UserProfile.EMPLOYEE, changed);
+            session.logout();
+            assertThrows(java.sql.SQLException.class, () -> session.login(renamed, password));
+            session.login(renamed, changed);
+            assertEquals(UserProfile.EMPLOYEE, session.profile());
+            assertTrue(jdbc.queryForObject("SELECT has_any_column_privilege('translation_orders', 'UPDATE')",
+                    Boolean.class));
+
+            session.logout();
+            session.login(UserProfile.ADMIN.username(), admin);
+            users.delete(renamed);
+            assertTrue(users.getAll().stream().noneMatch(user -> user.username().equals(renamed)));
+            assertFalse(jdbc.queryForObject("SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = ?)",
+                    Boolean.class, renamed));
+            session.logout();
+            assertThrows(java.sql.SQLException.class, () -> session.login(renamed, changed));
+        } finally {
+            session.logout();
+            java.util.Arrays.fill(password, '\0');
+            java.util.Arrays.fill(changed, '\0');
+            java.util.Arrays.fill(admin, '\0');
+            try (var owner = session.connect(session.database(), "postgres", ownerPassword);
+                 var statement = owner.createStatement();
+                 var delete = owner.prepareStatement("DELETE FROM app_security.users WHERE username = ?");
+                 var exists = owner.prepareStatement("SELECT EXISTS (SELECT FROM pg_roles WHERE rolname = ?)")) {
+                for (String login : List.of(original, renamed)) {
+                    delete.setString(1, login);
+                    delete.executeUpdate();
+                    exists.setString(1, login);
+                    try (var result = exists.executeQuery()) {
+                        if (result.next() && result.getBoolean(1)) {
+                            statement.execute("DROP OWNED BY " + login);
+                            statement.execute("DROP ROLE " + login);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     void namedUsersAuthenticateChangePasswordsAndInheritPermissions() throws Exception {
         String suffix = UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         char[] password = ("Ab1!" + UUID.randomUUID()).toCharArray();

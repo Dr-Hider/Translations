@@ -23,4 +23,13 @@ public class UserRepository {
     public void create(String username, UserProfile profile, String verifier) {
         jdbc.query("SELECT app_security.register_user(?, ?, ?)", row -> {}, username, profile.name(), verifier);
     }
+
+    public void update(String currentUsername, String username, UserProfile profile, String verifier) {
+        jdbc.query("SELECT app_security.update_user(?, ?, ?, ?)", row -> {},
+                currentUsername, username, profile.name(), verifier);
+    }
+
+    public void delete(String username) {
+        jdbc.query("SELECT app_security.delete_user(?)", row -> {}, username);
+    }
 }
