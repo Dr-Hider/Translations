@@ -160,12 +160,11 @@ final class BackupSchedulePanel extends JPanel {
                 null, new String[]{"Сохранить", "Отмена"}, "Сохранить") == 0) {
             String clock = time.getText().strip();
             if (!clock.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]")) {
-                JOptionPane.showMessageDialog(window, "Укажите время в формате чч:мм, например 06:00.",
-                        title, JOptionPane.WARNING_MESSAGE);
+                Dialogs.showWarning(window, title, "Укажите время в формате чч:мм, например 06:00.");
                 continue;
             }
             if (directory.getText().isBlank()) {
-                JOptionPane.showMessageDialog(window, "Выберите папку для копий.", title, JOptionPane.WARNING_MESSAGE);
+                Dialogs.showWarning(window, title, "Выберите папку для копий.");
                 continue;
             }
             var selected = (BackupSchedule.Period) period.getSelectedItem();
@@ -173,8 +172,7 @@ final class BackupSchedulePanel extends JPanel {
                 try {
                     monthDay.commitEdit();
                 } catch (java.text.ParseException exception) {
-                    JOptionPane.showMessageDialog(window, "Укажите число месяца от 1 до 31.",
-                            title, JOptionPane.WARNING_MESSAGE);
+                    Dialogs.showWarning(window, title, "Укажите число месяца от 1 до 31.");
                     continue;
                 }
             }

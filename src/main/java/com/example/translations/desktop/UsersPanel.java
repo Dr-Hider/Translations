@@ -110,7 +110,7 @@ final class UsersPanel extends JPanel {
             Arrays.fill(repeated, '\0');
             if (!matches) {
                 Arrays.fill(secret, '\0');
-                JOptionPane.showMessageDialog(window, "Пароли не совпадают. Введите их заново.");
+                Dialogs.showWarning(window, title, "Пароли не совпадают. Введите их заново.");
                 continue;
             }
             String username = login.getText();
