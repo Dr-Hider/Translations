@@ -94,6 +94,9 @@ final class RecordEditor {
                     options.computeIfAbsent(reference, service::getOptions);
                 }
             }
+            if (relation == Relation.TRANSLATORS) {
+                options.put(Relation.LANGUAGES, service.getOptions(Relation.LANGUAGES));
+            }
             return new FormData(columns, options, id == null ? null : service.getRecord(relation, id));
         }, form -> {
             Map<String, Object> values = edit(window, relation, form);
@@ -113,6 +116,7 @@ final class RecordEditor {
         JPanel form = Dialogs.form();
         Map<String, Object> row = data.row();
         Map<Column, JComponent> editors = new LinkedHashMap<>();
+        Map<String, JLabel> labels = new LinkedHashMap<>();
         int index = 0;
         for (Column column : data.columns()) {
             if (column.name().equals(relation.key())) {
@@ -123,7 +127,12 @@ final class RecordEditor {
             if ("boolean".equals(column.type())) {
                 JCheckBox checkbox = new JCheckBox();
                 checkbox.setSelected(Boolean.TRUE.equals(initial));
+                if (relation == Relation.CLIENTS && "is_legal_entity".equals(column.name())) {
+                    checkbox.addItemListener(event -> markRequiredClientFields(labels, checkbox.isSelected()));
+                }
                 input = checkbox;
+            } else if (relation == Relation.TRANSLATORS && "info".equals(column.name())) {
+                input = new QualificationEditor(data.options().get(Relation.LANGUAGES), (String) initial);
             } else if (REFERENCES.containsKey(column.name())) {
                 JComboBox<RecordOption> choices = new JComboBox<>();
                 choices.setPrototypeDisplayValue(new RecordOption(null, "Выберите запись из справочника"));
@@ -147,7 +156,10 @@ final class RecordEditor {
             if (!column.nullable() && column.defaultValue() == null && !"boolean".equals(column.type())) {
                 label += " *";
             }
-            Dialogs.field(form, index++, label, input);
+            labels.put(column.name(), Dialogs.field(form, index++, label, input));
+        }
+        if (relation == Relation.CLIENTS) {
+            markRequiredClientFields(labels, row != null && Boolean.TRUE.equals(row.get("is_legal_entity")));
         }
 
         JPanel dialog = new JPanel(new BorderLayout(0, 6));
@@ -169,7 +181,11 @@ final class RecordEditor {
         while (JOptionPane.showOptionDialog(parent, dialog, title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, new String[]{"Сохранить", "Отмена"}, "Сохранить") == 0) {
             try {
-                return read(editors, row);
+                Map<String, Object> values = read(editors, row);
+                if (relation == Relation.CLIENTS) {
+                    DataService.validateClientDetails(row == null ? Map.of() : row, values);
+                }
+                return values;
             } catch (UserMessageException exception) {
                 Dialogs.showError(parent, exception);
             }
@@ -177,10 +193,22 @@ final class RecordEditor {
         return null;
     }
 
+    private static void markRequiredClientFields(Map<String, JLabel> labels, boolean legalEntity) {
+        labels.get("company_name").setText(label("company_name") + (legalEntity ? " *" : ""));
+        labels.get("last_name").setText(label("last_name") + (legalEntity ? "" : " *"));
+        labels.get("first_name").setText(label("first_name") + (legalEntity ? "" : " *"));
+    }
+
     private static Map<String, Object> read(Map<Column, JComponent> editors, Map<String, Object> row) {
         Map<String, Object> values = new LinkedHashMap<>();
         editors.forEach((column, editor) -> {
             Object oldValue = row == null ? null : row.get(column.name());
+            if (editor instanceof QualificationEditor qualification) {
+                if (qualification.hasChanges()) {
+                    values.put(column.name(), qualification.value());
+                }
+                return;
+            }
             if (editor instanceof JComboBox<?> choices) {
                 RecordOption option = (RecordOption) choices.getSelectedItem();
                 Long value = option.id();

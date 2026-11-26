@@ -15,17 +15,19 @@ final class Dialogs {
         return panel;
     }
 
-    static void field(JPanel form, int row, String label, JComponent component) {
+    static JLabel field(JPanel form, int row, String label, JComponent component) {
         GridBagConstraints constraints = new GridBagConstraints();
         constraints.gridy = row;
         constraints.anchor = GridBagConstraints.NORTHWEST;
         constraints.insets = new Insets(4, 5, 4, 10);
-        form.add(new JLabel(label), constraints);
+        JLabel fieldLabel = new JLabel(label);
+        form.add(fieldLabel, constraints);
 
         constraints.gridx = 1;
         constraints.weightx = 1;
         constraints.fill = GridBagConstraints.HORIZONTAL;
         form.add(component, constraints);
+        return fieldLabel;
     }
 
     static void showText(Component parent, String title, String text) {

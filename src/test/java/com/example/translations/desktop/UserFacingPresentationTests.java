@@ -1,6 +1,8 @@
 package com.example.translations.desktop;
 
+import com.example.translations.api.data.dto.RecordOption;
 import com.example.translations.api.data.entity.Relation;
+import com.example.translations.api.data.service.DataService;
 import com.example.translations.api.exception.UserMessageException;
 import com.example.translations.api.security.UserProfile;
 import org.junit.jupiter.api.Test;
@@ -12,6 +14,8 @@ import java.awt.*;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,7 +27,7 @@ class UserFacingPresentationTests {
             for (UserProfile profile : UserProfile.values()) {
                 OrdersPanel orders = new OrdersPanel(null, null, null, profile);
                 orders.setSize(800, 500);
-                JButton button = findNewOrderButton(orders);
+                JButton button = findButton(orders, JButton.class, "+ Новый заказ");
                 if (profile == UserProfile.TRANSLATOR) {
                     assertNull(button);
                 } else {
@@ -36,14 +40,56 @@ class UserFacingPresentationTests {
         });
     }
 
-    private JButton findNewOrderButton(Container container) {
+    @Test
+    void requiresClientDetailsAccordingToClientType() {
+        Map<String, Object> person = Map.of("first_name", "Иван", "last_name", "Иванов");
+        Map<String, Object> company = Map.of("is_legal_entity", true, "company_name", "Полюс");
+        assertDoesNotThrow(() -> DataService.validateClientDetails(Map.of(), person));
+        assertDoesNotThrow(() -> DataService.validateClientDetails(Map.of(), company));
+        assertThrows(UserMessageException.class, () -> DataService.validateClientDetails(Map.of(), Map.of()));
+        assertThrows(UserMessageException.class,
+                () -> DataService.validateClientDetails(Map.of(), Map.of("first_name", "Иван", "last_name", " ")));
+        assertThrows(UserMessageException.class,
+                () -> DataService.validateClientDetails(person, Map.of("is_legal_entity", true)));
+        assertThrows(UserMessageException.class,
+                () -> DataService.validateClientDetails(company, Map.of("is_legal_entity", false)));
+        Map<String, Object> cleared = new HashMap<>();
+        cleared.put("first_name", null);
+        assertThrows(UserMessageException.class, () -> DataService.validateClientDetails(person, cleared));
+    }
+
+    @Test
+    void selectsCatalogLanguagesWithoutDiscardingExistingQualifications() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var options = List.of(new RecordOption(1L, "Английский"), new RecordOption(2L, "Китайский"));
+            var editor = new QualificationEditor(options, "английский, немецкий");
+            var english = findButton(editor, JCheckBox.class, "Английский");
+            var chinese = findButton(editor, JCheckBox.class, "Китайский");
+            var german = findButton(editor, JCheckBox.class, "Ранее указано: немецкий");
+            assertTrue(english.isSelected());
+            assertTrue(german.isSelected());
+            assertFalse(chinese.isSelected());
+            assertFalse(editor.hasChanges());
+
+            chinese.setSelected(true);
+            assertTrue(editor.hasChanges());
+            assertEquals("Английский\nКитайский\nнемецкий", editor.value());
+
+            german.setSelected(false);
+            var restored = new QualificationEditor(options, editor.value());
+            assertFalse(restored.hasChanges());
+            assertEquals("Английский, Китайский", RecordPresentation.value("info", restored.value()));
+        });
+    }
+
+    private <T extends AbstractButton> T findButton(Container container, Class<T> type, String text) {
         container.doLayout();
         for (Component child : container.getComponents()) {
-            if (child instanceof JButton button && "+ Новый заказ".equals(button.getText())) {
-                return button;
+            if (type.isInstance(child) && text.equals(type.cast(child).getText())) {
+                return type.cast(child);
             }
             if (child instanceof Container nested) {
-                JButton button = findNewOrderButton(nested);
+                T button = findButton(nested, type, text);
                 if (button != null) {
                     return button;
                 }

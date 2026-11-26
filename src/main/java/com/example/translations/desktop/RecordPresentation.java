@@ -47,6 +47,7 @@ final class RecordPresentation {
         String text = value.toString();
         return switch (field) {
             case "order_id" -> "№ " + text;
+            case "info" -> String.join(", ", text.lines().toList());
             case "price", "total_order_value" -> DesktopStyle.money((Number) value);
             case "username" -> UserProfile.forUsername(text).map(UserProfile::toString)
                     .orElse(text);

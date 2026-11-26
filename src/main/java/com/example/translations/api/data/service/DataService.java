@@ -8,6 +8,7 @@ import com.example.translations.api.data.dto.TableResponse;
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.data.repository.DataRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,14 +42,40 @@ public class DataService {
     }
 
     public long create(Relation relation, Map<String, Object> fields) {
-        return repository.create(relation, validate(relation, fields));
+        Map<String, Object> values = validate(relation, fields);
+        if (relation == Relation.CLIENTS) {
+            validateClientDetails(Map.of(), values);
+        }
+        return repository.create(relation, values);
     }
 
+    @Transactional
     public void update(Relation relation, long id, Map<String, Object> fields) {
         Map<String, Object> changes = validate(relation, fields);
-        if (!changes.isEmpty() && repository.update(relation, id, changes) == 0) {
+        if (changes.isEmpty()) {
+            return;
+        }
+        if (relation == Relation.CLIENTS) {
+            validateClientDetails(repository.getRecordForUpdate(relation, id), changes);
+        }
+        if (repository.update(relation, id, changes) == 0) {
             throw new UserMessageException("Эта запись уже удалена. Обновите список.");
         }
+    }
+
+    public static void validateClientDetails(Map<String, Object> current, Map<String, Object> changes) {
+        if (Boolean.TRUE.equals(changes.getOrDefault("is_legal_entity", current.get("is_legal_entity")))) {
+            if (isBlank(changes.getOrDefault("company_name", current.get("company_name")))) {
+                throw new UserMessageException("Укажите название компании.");
+            }
+        } else if (isBlank(changes.getOrDefault("last_name", current.get("last_name")))
+                || isBlank(changes.getOrDefault("first_name", current.get("first_name")))) {
+            throw new UserMessageException("Укажите имя и фамилию заказчика.");
+        }
+    }
+
+    private static boolean isBlank(Object value) {
+        return !(value instanceof String text) || text.isBlank();
     }
 
     public void delete(Relation relation, long id) {

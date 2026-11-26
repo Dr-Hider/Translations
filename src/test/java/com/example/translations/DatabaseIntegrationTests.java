@@ -206,7 +206,8 @@ class DatabaseIntegrationTests {
                     () -> jdbc.queryForList("SELECT * FROM audit.dml_log")));
 
             String suffix = UUID.randomUUID().toString();
-            client = data.create(Relation.CLIENTS, Map.of("last_name", "Проверка " + suffix));
+            assertThrows(UserMessageException.class, () -> data.create(Relation.CLIENTS, Map.of()));
+            client = data.create(Relation.CLIENTS, Map.of("last_name", "Проверка " + suffix, "first_name", "Иван"));
             language = data.create(Relation.LANGUAGES, Map.of("language_name", "Проверка " + suffix));
             type = data.create(Relation.TYPES, Map.of("type_name", "Проверка " + suffix));
             format = data.create(Relation.FORMATS, Map.of("format_name", "Проверка " + suffix));

@@ -53,8 +53,16 @@ public class DataRepository {
     }
 
     public Map<String, Object> getRecord(Relation relation, long id) {
+        return getRecord(relation, id, "");
+    }
+
+    public Map<String, Object> getRecordForUpdate(Relation relation, long id) {
+        return getRecord(relation, id, " FOR UPDATE");
+    }
+
+    private Map<String, Object> getRecord(Relation relation, long id, String clause) {
         return jdbc.queryForMap("SELECT * FROM " + relation.qualifiedName()
-                + " WHERE " + identifier(relation.key()) + " = ?", id);
+                + " WHERE " + identifier(relation.key()) + " = ?" + clause, id);
     }
 
     public List<RecordOption> getOptions(Relation relation) {
