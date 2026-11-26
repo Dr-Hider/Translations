@@ -48,7 +48,10 @@ final class OrdersPanel extends JPanel {
         this.data = data;
         this.orders = orders;
         this.profile = profile;
-        add(summary(), BorderLayout.NORTH);
+        JPanel header = new JPanel(new BorderLayout(0, 17));
+        header.add(summary(), BorderLayout.NORTH);
+        header.add(toolbar(), BorderLayout.CENTER);
+        add(header, BorderLayout.NORTH);
 
         DesktopStyle.table(table);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -76,7 +79,6 @@ final class OrdersPanel extends JPanel {
         list.add(empty, "empty");
 
         JPanel register = new JPanel(new BorderLayout(0, 10));
-        register.add(toolbar(), BorderLayout.NORTH);
         register.add(list, BorderLayout.CENTER);
         register.add(pagination(), BorderLayout.SOUTH);
 
@@ -120,18 +122,20 @@ final class OrdersPanel extends JPanel {
     }
 
     private JPanel toolbar() {
-        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
+        JPanel row = new JPanel(new BorderLayout(12, 0));
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 7, 0));
         search.setToolTipText("Поиск по номеру, заказчику, языку или примечанию");
         search.getAccessibleContext().setAccessibleName("Поиск заказов");
         search.addActionListener(event -> load(0, null));
         filter.addActionListener(event -> load(0, null));
-        row.add(DesktopStyle.label("Поиск", 13, Font.BOLD, DesktopStyle.MUTED));
-        row.add(search);
-        row.add(action("Найти", false, () -> load(0, null)));
-        row.add(filter);
-        row.add(action("Обновить", false, this::reload));
+        controls.add(DesktopStyle.label("Поиск", 13, Font.BOLD, DesktopStyle.MUTED));
+        controls.add(search);
+        controls.add(action("Найти", false, () -> load(0, null)));
+        controls.add(filter);
+        controls.add(action("Обновить", false, this::reload));
+        row.add(controls, BorderLayout.CENTER);
         if (profile.canCreate(Relation.ORDERS)) {
-            row.add(action("+ Новый заказ", true, () -> edit(null)));
+            row.add(action("+ Новый заказ", true, () -> edit(null)), BorderLayout.EAST);
         }
         return row;
     }

@@ -2,10 +2,13 @@ package com.example.translations.desktop;
 
 import com.example.translations.api.data.entity.Relation;
 import com.example.translations.api.exception.UserMessageException;
+import com.example.translations.api.security.UserProfile;
 import org.junit.jupiter.api.Test;
 import org.postgresql.util.PSQLException;
 import org.postgresql.util.ServerErrorMessage;
 
+import javax.swing.*;
+import java.awt.*;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -14,6 +17,41 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UserFacingPresentationTests {
+    @Test
+    void showsNewOrderButtonAtMinimumWindowWidthForEditors() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            for (UserProfile profile : UserProfile.values()) {
+                OrdersPanel orders = new OrdersPanel(null, null, null, profile);
+                orders.setSize(800, 500);
+                JButton button = findNewOrderButton(orders);
+                if (profile == UserProfile.TRANSLATOR) {
+                    assertNull(button);
+                } else {
+                    assertNotNull(button, profile.name());
+                    assertTrue(button.getWidth() > 0 && button.getHeight() > 0, profile.name());
+                    assertEquals(new Rectangle(0, 0, button.getWidth(), button.getHeight()),
+                            button.getVisibleRect(), profile.name());
+                }
+            }
+        });
+    }
+
+    private JButton findNewOrderButton(Container container) {
+        container.doLayout();
+        for (Component child : container.getComponents()) {
+            if (child instanceof JButton button && "+ Новый заказ".equals(button.getText())) {
+                return button;
+            }
+            if (child instanceof Container nested) {
+                JButton button = findNewOrderButton(nested);
+                if (button != null) {
+                    return button;
+                }
+            }
+        }
+        return null;
+    }
+
     @Test
     void formatsOverdueTimeForStaff() {
         assertEquals("Меньше минуты", DesktopStyle.duration(Duration.ofSeconds(1)));
